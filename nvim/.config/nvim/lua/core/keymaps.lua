@@ -231,28 +231,3 @@ end, { desc = 'Run SQL' })
 vim.keymap.set('n', '<leader>lx', function()
   vim.cmd 'LiveServerToggle'
 end, { desc = 'LiveSever' })
-
---Dap Keymap For C++
-vim.keymap.set('n', '<leader>1', function()
-  require('dap').continue()
-end)
-
-vim.keymap.set('n', '<leader>2', function()
-  require('dap').toggle_breakpoint()
-end)
-
-vim.keymap.set('n', '<leader>3', function()
-  require('dap').step_over()
-end)
-
-vim.keymap.set('n', '<leader>4', function()
-  require('dap').step_into()
-end)
-
-vim.keymap.set('n', '<leader5>', function()
-  require('dap').step_out()
-end)
-
-vim.keymap.set('n', '<leader>du', function()
-  require('dapui').toggle()
-end)

@@ -13,62 +13,61 @@ local set = vim.api.nvim_set_hl
 local palette = {
 
 	-- Backgrounds
-	-- bg = '#202020',
 	bg = "#000000",
-	bg1 = "#262626",
-	bg2 = "#303030",
-	bg3 = "#34383C",
-	bg4 = "#454545",
+	bg1 = "#1D2422",
+	bg2 = "#202B28",
+	bg3 = "#303A38",
+	bg4 = "#514442",
 
 	-- Foreground
-	fg = "#FEFEFE",
-	fg1 = "#d6d2c8",
-	fg2 = "#FFFEDB",
-	muted = "#A09998",
-	dim = "#888888",
-	faint = "#555555",
+	fg = "#FFF1DE",
+	fg1 = "#D8D5C9",
+	fg2 = "#F7C393",
+	muted = "#8F957D",
+	dim = "#777D70",
+	faint = "#514442",
 
 	-- Borders / UI
-	border = "#303030",
-	border2 = "#454545",
+	border = "#303A38",
+	border2 = "#454442",
 
 	-- Mode cursors
-	cursor = "#FFFEDB",
-	cursor_normal = "#FFFEDB", -- warm white
-	cursor_insert = "#C1C88D", -- olive
-	cursor_visual = "#AA9AAC", -- purple
-	cursor_replace = "#C34143", -- red
-	cursor_command = "#DEBF7C", -- gold
+	cursor = "#F7C393",
+	cursor_normal = "#F7C393", -- peach
+	cursor_insert = "#047D6B", -- teal
+	cursor_visual = "#4DADA0", -- mint
+	cursor_replace = "#ED300D", -- coral
+	cursor_command = "#F7C393", -- peach
 
 	-- Accent
-	accent = "#C1C88D",
-	accent1 = "#DEBF7C",
-	accent2 = "#A2A970",
+	accent = "#047D6B", -- teal
+	accent1 = "#F7C393", -- peach
+	accent2 = "#8F957D", -- olive
 
 	-- Syntax
-	keyword = "#CCCCCC",
-	type = "#E3D896",
-	func = "#AA9AAC",
-	variable = "#8B9698",
-	parameter = "#8B9698",
-	constant = "#CCCCCC",
-	string = "#A2A970",
-	number = "#6F7B68",
-	boolean = "#6F7B68",
-	operator = "#DEBF7C",
-	punctuation = "#888888",
-	special = "#8B9698",
+	keyword = "#F7C393",
+	type = "#4DADA0",
+	func = "#70C8B8",
+	variable = "#D8D5C9",
+	parameter = "#8F957D",
+	constant = "#FFF1DE",
+	string = "#B4B99A",
+	number = "#FFD5AA",
+	boolean = "#ED300D",
+	operator = "#4DADA0",
+	punctuation = "#8F957D",
+	special = "#70C8B8",
 
 	-- Diagnostics
-	error = "#C34143",
-	warning = "#DEBF7C",
-	info = "#8B9698",
-	hint = "#A2A970",
+	error = "#ED300D",
+	warning = "#F7C393",
+	info = "#4DADA0",
+	hint = "#8F957D",
 
 	-- Git
-	git_add = "#A2A970",
-	git_change = "#DEBF7C",
-	git_delete = "#C34143",
+	git_add = "#8F957D",
+	git_change = "#F7C393",
+	git_delete = "#ED300D",
 }
 
 -- ============================================================================
@@ -246,7 +245,7 @@ set(0, "EndOfBuffer", {
 
 set(0, "MatchParen", {
 	fg = palette.accent,
-	bg = palette.bg4,
+	bg = "none",
 	bold = true,
 })
 

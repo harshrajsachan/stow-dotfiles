@@ -13,7 +13,7 @@ local set = vim.api.nvim_set_hl
 local palette = {
 
 	-- Backgrounds
-	bg = "#F7F2E8",
+	bg = "#ffffff",
 	bg1 = "#EFE9DE",
 	bg2 = "#E6DFD2",
 	bg3 = "#DCD3C4",

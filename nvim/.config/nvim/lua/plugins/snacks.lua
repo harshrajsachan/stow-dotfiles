@@ -571,7 +571,7 @@ return {
                 mode = { 'i', 'n' },
               },
 
-              ['<A-h>'] = {
+              ['<A-u>'] = {
                 'toggle_hidden',
                 mode = { 'i', 'n' },
               },

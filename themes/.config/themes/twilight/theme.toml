@@ -1,6 +1,6 @@
 # ============================================================
 # TWILIGHT — YAZI
-# Dark cinematic / lavender / blue / mauve
+# Dark cinematic / teal / peach / olive / coral
 # ============================================================
 
 
@@ -9,30 +9,30 @@
 # ============================================================
 
 # Background
-# bg         #15161C
-# bg0        #1D1F27
-# bg1        #252834
-# bg2        #303440
-# bg3        #77758A
+# bg         #000000
+# bg0        #1D0516
+# bg1        #1D2422
+# bg2        #303A38
+# bg3        #514442
 
 # Foreground
-# fg         #D7D9E0
-# fg1        #A8ABB5
-# fg2        #747784
-# gray       #50535E
+# fg         #FFF1DE
+# fg1        #D8D5C9
+# fg2        #8F957D
+# gray       #777D70
 
 # Twilight
-# red        #C97C86
-# green      #9BB88B
-# yellow     #D5B47A
-# blue       #899CCB
-# purple     #C39BBE
-# aqua       #86B8AD
-# orange     #D5B47A
+# red        #ED300D
+# green      #8F957D
+# yellow     #F7C393
+# blue       #047D6B
+# purple     #4DADA0
+# aqua       #70C8B8
+# orange     #F7C393
 
 # Selection
-# select     #AFA5C8
-# select_dim #77758A
+# select     #047D6B
+# select_dim #514442
 
 
 # ============================================================
@@ -42,7 +42,7 @@
 [app]
 
 overall = {
-    fg = "#D7D9E0",
+    fg = "#FFF1DE",
 }
 
 
@@ -53,63 +53,63 @@ overall = {
 [mgr]
 
 cwd = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 find_keyword = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 find_position = {
-    fg = "#C39BBE",
+    fg = "#4DADA0",
     italic = true,
 }
 
 symlink_target = {
-    fg = "#86B8AD",
+    fg = "#70C8B8",
 }
 
 marker_copied = {
-    fg = "#15161C",
-    bg = "#9BB88B",
+    fg = "#080D0D",
+    bg = "#8F957D",
 }
 
 marker_cut = {
-    fg = "#15161C",
-    bg = "#C97C86",
+    fg = "#080D0D",
+    bg = "#ED300D",
 }
 
 marker_marked = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
 }
 
 marker_selected = {
-    fg = "#15161C",
-    bg = "#AFA5C8",
+    fg = "#080D0D",
+    bg = "#047D6B",
 }
 
 count_copied = {
-    fg = "#15161C",
-    bg = "#9BB88B",
+    fg = "#080D0D",
+    bg = "#8F957D",
 }
 
 count_cut = {
-    fg = "#15161C",
-    bg = "#C97C86",
+    fg = "#080D0D",
+    bg = "#ED300D",
 }
 
 count_selected = {
-    fg = "#15161C",
-    bg = "#AFA5C8",
+    fg = "#080D0D",
+    bg = "#047D6B",
 }
 
 border_symbol = "│"
 
 border_style = {
-    fg = "#303440",
+    fg = "#303A38",
 }
 
 
@@ -121,22 +121,22 @@ border_style = {
 
 # Parent pane
 parent = {
-    fg = "#15161C",
-    bg = "#899CCB",
+    fg = "#080D0D",
+    bg = "#047D6B",
     bold = true,
 }
 
 # Current pane
 current = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
     bold = true,
 }
 
 # Preview pane
 preview = {
-    fg = "#15161C",
-    bg = "#86B8AD",
+    fg = "#080D0D",
+    bg = "#70C8B8",
     bold = true,
 }
 
@@ -153,13 +153,13 @@ padding = {
 [tabs]
 
 active = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
     bold = true,
 }
 
 inactive = {
-    fg = "#50535E",
+    fg = "#777D70",
 }
 
 sep_inner = {
@@ -180,35 +180,35 @@ sep_outer = {
 [mode]
 
 normal_main = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
     bold = true,
 }
 
 normal_alt = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 select_main = {
-    fg = "#15161C",
-    bg = "#9BB88B",
+    fg = "#080D0D",
+    bg = "#8F957D",
     bold = true,
 }
 
 select_alt = {
-    fg = "#9BB88B",
+    fg = "#8F957D",
     bold = true,
 }
 
 unset_main = {
-    fg = "#15161C",
-    bg = "#C97C86",
+    fg = "#080D0D",
+    bg = "#ED300D",
     bold = true,
 }
 
 unset_alt = {
-    fg = "#C97C86",
+    fg = "#ED300D",
     bold = true,
 }
 
@@ -220,7 +220,7 @@ unset_alt = {
 [status]
 
 overall = {
-    fg = "#A8ABB5",
+    fg = "#D8D5C9",
 }
 
 sep_left = {
@@ -234,35 +234,35 @@ sep_right = {
 }
 
 perm_type = {
-    fg = "#899CCB",
+    fg = "#047D6B",
 }
 
 perm_read = {
-    fg = "#9BB88B",
+    fg = "#8F957D",
 }
 
 perm_write = {
-    fg = "#C97C86",
+    fg = "#ED300D",
 }
 
 perm_exec = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
 }
 
 perm_sep = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 progress_label = {
-    fg = "#A8ABB5",
+    fg = "#D8D5C9",
 }
 
 progress_normal = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
 }
 
 progress_error = {
-    fg = "#C97C86",
+    fg = "#ED300D",
 }
 
 
@@ -280,7 +280,7 @@ rules = [
 
     {
         url = "*/",
-        fg = "#D5B47A",
+        fg = "#F7C393",
         bold = true,
     },
 
@@ -290,7 +290,7 @@ rules = [
 
     {
         mime = "image/*",
-        fg = "#C39BBE",
+        fg = "#4DADA0",
     },
 
     # --------------------------------------------------------
@@ -299,7 +299,7 @@ rules = [
 
     {
         mime = "video/*",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
     # --------------------------------------------------------
@@ -308,7 +308,7 @@ rules = [
 
     {
         mime = "audio/*",
-        fg = "#86B8AD",
+        fg = "#70C8B8",
     },
 
     # --------------------------------------------------------
@@ -317,22 +317,22 @@ rules = [
 
     {
         mime = "application/zip",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         mime = "application/x-tar",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         mime = "application/x-7z-compressed",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         mime = "application/x-rar",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     # --------------------------------------------------------
@@ -342,7 +342,7 @@ rules = [
     {
         url = "*",
         is = "exec",
-        fg = "#9BB88B",
+        fg = "#8F957D",
         bold = true,
     },
 
@@ -353,7 +353,7 @@ rules = [
     {
         url = "*",
         is = "link",
-        fg = "#86B8AD",
+        fg = "#70C8B8",
     },
 
     # --------------------------------------------------------
@@ -363,7 +363,7 @@ rules = [
     {
         url = "*",
         is = "orphan",
-        fg = "#C97C86",
+        fg = "#ED300D",
         crossed = true,
     },
 
@@ -373,7 +373,7 @@ rules = [
 
     {
         mime = "inode/empty",
-        fg = "#50535E",
+        fg = "#777D70",
     },
 
     # --------------------------------------------------------
@@ -382,7 +382,7 @@ rules = [
 
     {
         url = "*",
-        fg = "#D7D9E0",
+        fg = "#FFF1DE",
     },
 ]
 
@@ -402,7 +402,7 @@ prepend_dirs = [
     {
         name = "*",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 ]
 
@@ -417,11 +417,11 @@ prepend_exts = [
     # C / C++
     # --------------------------------------------------------
 
-    { name = "c",   text = "", fg = "#899CCB" },
-    { name = "h",   text = "", fg = "#899CCB" },
-    { name = "cpp", text = "", fg = "#899CCB" },
-    { name = "cc",  text = "", fg = "#899CCB" },
-    { name = "hpp", text = "", fg = "#899CCB" },
+    { name = "c",   text = "", fg = "#047D6B" },
+    { name = "h",   text = "", fg = "#047D6B" },
+    { name = "cpp", text = "", fg = "#047D6B" },
+    { name = "cc",  text = "", fg = "#047D6B" },
+    { name = "hpp", text = "", fg = "#047D6B" },
 
 
     # --------------------------------------------------------
@@ -431,7 +431,7 @@ prepend_exts = [
     {
         name = "java",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
 
@@ -442,7 +442,7 @@ prepend_exts = [
     {
         name = "py",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
 
@@ -453,19 +453,19 @@ prepend_exts = [
     {
         name = "js",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         name = "mjs",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         name = "cjs",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
 
@@ -476,13 +476,13 @@ prepend_exts = [
     {
         name = "ts",
         text = "",
-        fg = "#899CCB",
+        fg = "#047D6B",
     },
 
     {
         name = "tsx",
         text = "",
-        fg = "#899CCB",
+        fg = "#047D6B",
     },
 
 
@@ -493,7 +493,7 @@ prepend_exts = [
     {
         name = "lua",
         text = "",
-        fg = "#899CCB",
+        fg = "#047D6B",
     },
 
 
@@ -504,7 +504,7 @@ prepend_exts = [
     {
         name = "rs",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
 
@@ -515,7 +515,7 @@ prepend_exts = [
     {
         name = "go",
         text = "",
-        fg = "#86B8AD",
+        fg = "#70C8B8",
     },
 
 
@@ -526,7 +526,7 @@ prepend_exts = [
     {
         name = "html",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
 
@@ -537,7 +537,7 @@ prepend_exts = [
     {
         name = "css",
         text = "",
-        fg = "#899CCB",
+        fg = "#047D6B",
     },
 
 
@@ -548,7 +548,7 @@ prepend_exts = [
     {
         name = "json",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
 
@@ -559,13 +559,13 @@ prepend_exts = [
     {
         name = "yaml",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
     {
         name = "yml",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
 
@@ -576,7 +576,7 @@ prepend_exts = [
     {
         name = "md",
         text = "",
-        fg = "#C39BBE",
+        fg = "#4DADA0",
     },
 
 
@@ -587,19 +587,19 @@ prepend_exts = [
     {
         name = "sh",
         text = "",
-        fg = "#9BB88B",
+        fg = "#8F957D",
     },
 
     {
         name = "bash",
         text = "",
-        fg = "#9BB88B",
+        fg = "#8F957D",
     },
 
     {
         name = "zsh",
         text = "",
-        fg = "#9BB88B",
+        fg = "#8F957D",
     },
 
 
@@ -610,7 +610,7 @@ prepend_exts = [
     {
         name = "sql",
         text = "",
-        fg = "#86B8AD",
+        fg = "#70C8B8",
     },
 
 
@@ -621,7 +621,7 @@ prepend_exts = [
     {
         name = "toml",
         text = "",
-        fg = "#C39BBE",
+        fg = "#4DADA0",
     },
 
 
@@ -632,7 +632,7 @@ prepend_exts = [
     {
         name = "txt",
         text = "",
-        fg = "#50535E",
+        fg = "#777D70",
     },
 
 
@@ -643,7 +643,7 @@ prepend_exts = [
     {
         name = "pdf",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
 
@@ -654,31 +654,31 @@ prepend_exts = [
     {
         name = "zip",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         name = "tar",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         name = "gz",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         name = "7z",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
     {
         name = "rar",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 ]
 
@@ -692,25 +692,25 @@ prepend_files = [
     {
         name = ".gitignore",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
     {
         name = ".gitmodules",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
     {
         name = "Dockerfile",
         text = "",
-        fg = "#899CCB",
+        fg = "#047D6B",
     },
 
     {
         name = "Makefile",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 ]
 
@@ -728,7 +728,7 @@ prepend_conds = [
     {
         if = "orphan",
         text = "",
-        fg = "#C97C86",
+        fg = "#ED300D",
     },
 
 
@@ -739,7 +739,7 @@ prepend_conds = [
     {
         if = "link",
         text = "",
-        fg = "#86B8AD",
+        fg = "#70C8B8",
     },
 
 
@@ -750,7 +750,7 @@ prepend_conds = [
     {
         if = "hidden & dir",
         text = "",
-        fg = "#50535E",
+        fg = "#777D70",
     },
 
 
@@ -765,7 +765,7 @@ prepend_conds = [
     {
         if = "dir",
         text = "",
-        fg = "#D5B47A",
+        fg = "#F7C393",
     },
 
 
@@ -776,7 +776,7 @@ prepend_conds = [
     {
         if = "hidden & !dir",
         text = "",
-        fg = "#50535E",
+        fg = "#777D70",
     },
 
 
@@ -792,7 +792,7 @@ prepend_conds = [
     {
         if = "exec",
         text = "",
-        fg = "#9BB88B",
+        fg = "#8F957D",
     },
 ]
 
@@ -806,27 +806,27 @@ prepend_conds = [
 cols = 2
 
 mask = {
-    fg = "#15161C",
-    bg = "#AFA5C8",
+    fg = "#080D0D",
+    bg = "#047D6B",
 }
 
 cand = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 rest = {
-    fg = "#50535E",
+    fg = "#777D70",
 }
 
 desc = {
-    fg = "#A8ABB5",
+    fg = "#D8D5C9",
 }
 
 separator = " → "
 
 separator_style = {
-    fg = "#303440",
+    fg = "#303A38",
 }
 
 
@@ -837,31 +837,31 @@ separator_style = {
 [confirm]
 
 border = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 title = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 body = {
-    fg = "#D7D9E0",
+    fg = "#FFF1DE",
 }
 
 list = {
-    fg = "#A8ABB5",
+    fg = "#D8D5C9",
 }
 
 btn_yes = {
-    fg = "#15161C",
-    bg = "#9BB88B",
+    fg = "#080D0D",
+    bg = "#8F957D",
     bold = true,
 }
 
 btn_no = {
-    fg = "#15161C",
-    bg = "#C97C86",
+    fg = "#080D0D",
+    bg = "#ED300D",
     bold = true,
 }
 
@@ -878,21 +878,21 @@ btn_labels = [
 [spot]
 
 border = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 title = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 tbl_col = {
-    fg = "#899CCB",
+    fg = "#047D6B",
     bold = true,
 }
 
 tbl_cell = {
-    fg = "#D7D9E0",
+    fg = "#FFF1DE",
 }
 
 
@@ -903,17 +903,17 @@ tbl_cell = {
 [pick]
 
 border = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 active = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
     bold = true,
 }
 
 inactive = {
-    fg = "#D7D9E0",
+    fg = "#FFF1DE",
 }
 
 
@@ -924,21 +924,21 @@ inactive = {
 [input]
 
 border = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 title = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 value = {
-    fg = "#D7D9E0",
+    fg = "#FFF1DE",
 }
 
 selected = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
 }
 
 
@@ -949,17 +949,17 @@ selected = {
 [cmp]
 
 border = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 active = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
     bold = true,
 }
 
 inactive = {
-    fg = "#D7D9E0",
+    fg = "#FFF1DE",
 }
 
 icon_file = ""
@@ -974,17 +974,17 @@ icon_command = ""
 [tasks]
 
 border = {
-    fg = "#77758A",
+    fg = "#514442",
 }
 
 title = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 hovered = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
 }
 
 
@@ -995,17 +995,17 @@ hovered = {
 [notify]
 
 title_info = {
-    fg = "#86B8AD",
+    fg = "#70C8B8",
     bold = true,
 }
 
 title_warn = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 title_error = {
-    fg = "#C97C86",
+    fg = "#ED300D",
     bold = true,
 }
 
@@ -1017,28 +1017,29 @@ title_error = {
 [help]
 
 on = {
-    fg = "#D5B47A",
+    fg = "#F7C393",
     bold = true,
 }
 
 run = {
-    fg = "#86B8AD",
+    fg = "#70C8B8",
 }
 
 desc = {
-    fg = "#A8ABB5",
+    fg = "#D8D5C9",
 }
 
 hovered = {
-    fg = "#15161C",
-    bg = "#D5B47A",
+    fg = "#080D0D",
+    bg = "#F7C393",
 }
 
 footer = {
-    fg = "#50535E",
+    fg = "#777D70",
 }
 
 icon_info = ""
 icon_warn = ""
 icon_error = ""
+
 

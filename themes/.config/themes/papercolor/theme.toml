@@ -6,8 +6,7 @@
 #
 # PALETTE
 #
-
-# PAPER       #F2EDE3  background
+# PAPER       #ffffff  background
 # PAPER_0     #ECE6DB  darkest surface
 # PAPER_1     #E5DED3  surface
 # PAPER_2     #DCD4C8  raised surface

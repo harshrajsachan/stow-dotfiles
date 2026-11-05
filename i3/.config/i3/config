@@ -18,7 +18,6 @@ exec --no-startup-id dex --autostart --environment i3
 exec_always --no-startup-id picom --backend glx --config ~/.config/picom/picom.conf
 exec_always --no-startup-id i3-swallow
 exec_always --no-startup-id autotiling
-exec_always --no-startup-id ~/.config/polybar/launch.sh
 exec_always --no-startup-id ~/.config/i3/scripts/wall_toggle.sh default
 exec_always --no-startup-id killall dunst; dunst
 exec_always --no-startup-id setxkbmap -option caps:escape
@@ -53,14 +52,14 @@ bindsym --release $mod+Shift+b exec --no-startup-id ~/.config/i3/scripts/bt-togg
 bindsym --release F12 exec ~/.config/i3/scripts/touchpad-toggle.sh
 
 # Emoji Picker
-bindsym Mod1+Shift+e exec --no-startup-id rofi -show emoji
+bindsym $mod+shift+e exec --no-startup-id rofi -show emoji
 
 # Lock
 bindsym $mod+Shift+x exec --no-startup-id ~/.config/i3/scripts/lock.sh
 
 
 # Gap Toggle
-bindsym --release Mod1+Shift+q exec --no-startup-id ~/.config/i3/scripts/gap.sh
+bindsym --release Mod1+Shift+g exec --no-startup-id ~/.config/i3/scripts/gap.sh
 
 # Kill Mode
 bindsym --release Mod1+Shift+m exec --no-startup-id ~/.config/i3/scripts/kill-mode.sh
@@ -79,7 +78,7 @@ for_window [floating] resize set 70 ppt 50 ppt move position center
 
 # Focus
 bindsym --release $mod+a focus parent
-bindsym --release $mod+c focus child
+bindsym --release $mod+shift+c focus child
 
 
 # Workspace Variables
@@ -212,17 +211,17 @@ bindsym --release Mod1+t exec kitty
 bindsym --release Mod1+Return exec alacritty
 
 # App Launcher
+bindsym --release $mod+c exec ~/.config/rofi/clipboard.sh
 bindsym --release $mod+d exec ~/.config/rofi/launch.sh
 
 # Applications
-bindsym --release Mod1+b exec helium-browser
-bindsym --release Mod1+Shift+b exec helium-browser --incognito
-bindsym --release Mod1+e exec alacritty -e yazi
-bindsym --release Mod1+n exec --no-startup-id kitty -e nvim
+bindsym --release Mod1+shift+b exec helium-browser
+bindsym --release Mod1+shift+e exec alacritty -e yazi
+bindsym --release Mod1+shift+n exec --no-startup-id kitty -e nvim
 bindsym --release Mod1+Shift+l exec --no-startup-id kitty -e nvim +'Leet'
 bindsym --release Mod1+r exec localsend
-bindsym --release Mod1+q exec kitty -e btop
-bindsym --release Mod1+v exec alacritty -e nvim ~/Notes/todo
+bindsym --release Mod1+shift+q exec kitty -e btop
+bindsym --release Mod1+shift+t exec kitty -e nvim ~/Notes/todo.md
 
 
 # PWAs
@@ -247,10 +246,16 @@ for_window [class="python3"] floating enable
 for_window [class="Brave-browser" instance="music.youtube.com"] move container to workspace "music"
 for_window [class="Brave-browser" instance="web.whatsapp.com"] move container to workspace "whatsapp"
 
-# Reload
-bindsym --release $mod+Shift+c reload
-
 # Restart
 bindsym --release $mod+Shift+r restart
-bindsym --release $mod+Shift+k exec ~/.config/i3/scripts/kanata.sh
+bindsym --release $mod+Shift+i exec ~/.config/i3/scripts/kanata.sh
 
+
+exec --no-startup-id clipmenud
+# border
+bindsym Mod1+shift+0 exec ~/.config/i3/scripts/border.sh
+
+
+# Borders
+default_border pixel 2
+default_floating_border pixel 2

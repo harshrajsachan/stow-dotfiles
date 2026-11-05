@@ -516,6 +516,8 @@ return {
         vim.keymap.set('n', '<leader>le', '<cmd>Leet random difficulty=easy status=todo<CR>', opts)
 
         vim.keymap.set('n', '<leader>lm', '<cmd>Leet random difficulty=medium status=todo<CR>', opts)
+
+        vim.keymap.set('n', '<leader>lH', '<cmd>Leet random difficulty=hard status=todo<CR>', opts)
       end,
     })
 

@@ -1,55 +1,40 @@
 # =========================
-# Twilight Theme
+# Twilight — Powerline Edition
 # =========================
 
-# =========================
 # Background / Foreground
-# =========================
-
 [colors.primary]
 background = "#000000"
-foreground = "#FFFEDB"
+foreground = "#F7C393"
 
-# =========================
 # Normal Colors
-# =========================
-
 [colors.normal]
-black   = "#303030"
-red     = "#C34143"
-green   = "#A2A970"
-yellow  = "#DEBF7C"
-blue    = "#8B9698"
-magenta = "#AA9AAC"
-cyan    = "#C1C88D"
-white   = "#D6D2C8"
+black   = "#1D0516"
+red     = "#ED300D"
+green   = "#8F957D"
+yellow  = "#F7C393"
+blue    = "#047D6B"
+magenta = "#8A4668"
+cyan    = "#4DADA0"
+white   = "#D8D5C9"
 
-# =========================
 # Bright Colors
-# =========================
-
 [colors.bright]
-black   = "#555555"
-red     = "#C34143"
-green   = "#C1C88D"
-yellow  = "#E3D896"
-blue    = "#8B9698"
-magenta = "#AA9AAC"
-cyan    = "#A2A970"
-white   = "#FFFEDB"
+black   = "#514442"
+red     = "#FF5133"
+green   = "#B4B99A"
+yellow  = "#FFD5AA"
+blue    = "#159985"
+magenta = "#B66B8B"
+cyan    = "#70C8B8"
+white   = "#FFF1DE"
 
-# =========================
 # Cursor
-# =========================
-
 [colors.cursor]
-cursor = "#FFFEDB"
-text = "#000000"
+cursor = "#F7C393"
+text = "#080D0D"
 
-# =========================
 # Selection
-# =========================
-
 [colors.selection]
-background = "#C1C88D"
-text = "#000000"
+background = "#047D6B"
+text = "#FFF1DE"
