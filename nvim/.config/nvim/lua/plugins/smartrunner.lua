@@ -1,23 +1,8 @@
 return {
-  {
-    -- Load the local SmartRunner.nvim repository.
-    dir = vim.fn.expand '~/project/smartrunner.nvim',
-
-    -- Give the plugin its name.
-    name = 'smartrunner.nvim',
-
-    -- Load SmartRunner during startup.
-    lazy = false,
-
-    -- Configure SmartRunner.
-    config = function()
-      -- Load the built-in language definitions.
-      local languages = require 'smartrunner.languages'
-
-      -- Configure SmartRunner.
-      require('smartrunner').setup {
-        runners = languages.get(),
-      }
-    end,
-  },
+  'harshrajsachan/smartrunner.nvim',
+  config = function()
+    require('smartrunner').setup {
+      runners = require('smartrunner.languages').get(),
+    }
+  end,
 }

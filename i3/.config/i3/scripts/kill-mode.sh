@@ -10,9 +10,6 @@ start_services() {
     redshift >/dev/null 2>&1 &
     clipmenud >/dev/null 2>&1 &
 
-    # Polybar
-    ~/.config/polybar/launch.sh >/dev/null 2>&1 &
-
     # Audio
     systemctl --user start pipewire.service
     systemctl --user start pipewire-pulse.service

@@ -259,3 +259,17 @@ bindsym Mod1+shift+0 exec ~/.config/i3/scripts/border.sh
 # Borders
 default_border pixel 2
 default_floating_border pixel 2
+
+# =================================
+# DESKFLOW CONTROLS
+# =================================
+
+# Start Deskflow
+bindsym $mod+F7 exec --no-startup-id sh -c 'systemctl --user start deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Started successfully"'
+
+# Stop Deskflow
+bindsym $mod+Shift+F7 exec --no-startup-id sh -c 'systemctl --user stop deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Stopped successfully"'
+
+# Restart Deskflow
+bindsym $mod+F8 exec --no-startup-id sh -c 'systemctl --user restart deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Restarted successfully"'
+bindsym $mod+shift+w exec --no-startup-id ~/.local/bin/live-wallpaper

@@ -53,7 +53,7 @@ dynamic_padding = false
 # ============================================================
 
 [cursor]
-style = { shape = "Underline", blinking = "Always" }
+style = { shape = "block", blinking = "Always" }
 blink_interval = 500
 blink_timeout = 0
 unfocused_hollow = true

@@ -5845,3 +5845,18 @@
 2026-08-17T23:29:52 player: played "6.MJ/Remember the Time_spotdown.org.mp3"
 2026-08-17T23:34:41 player: played "6.MJ/Heaven Can Wait_spotdown.org.mp3"
 2026-08-18T08:42:14 player: played "6.MJ/Jam_spotdown.org.mp3"
+2026-11-29T20:20:05 exception: Failed to open "/home/harsh/.config/mpd/state": No such file or directory
+2026-11-29T20:21:50 exception: Failed to open "/home/harsh/.config/mpd/state": No such file or directory
+2026-11-29T20:26:29 player: played "1.Favorites/Ek_Tera_Pyar.mp3"
+2026-11-29T20:30:09 player: played "1.Favorites/Daraaz Mein_spotdown.org.mp3"
+2026-11-29T20:34:43 player: played "1.Favorites/Shaayar_spotdown.org_1.mp3"
+2026-11-29T20:37:27 player: played "1.Favorites/Chris_Grey_-_LET_THE_WORLD_BURN_(mp3.pm).mp3"
+2026-11-29T20:38:13 player: played "1.Favorites/Billie Jean_spotdown.org.mp3"
+2026-11-29T20:43:14 player: played "1.Favorites/Billie Jean_spotdown.org.mp3"
+2026-11-29T20:46:13 player: played "1.Favorites/Insane Drippin_spotdown.org.mp3"
+2026-11-29T20:50:06 player: played "1.Favorites/Tame Impala - Dracula (Official Video).mp3"
+2026-11-29T20:52:50 player: played "1.Favorites/Chris_Grey_-_LET_THE_WORLD_BURN_(mp3.pm).mp3"
+2026-11-29T20:56:12 player: played "1.Favorites/Adhura Hee Sahi_spotdown.org.mp3"
+2026-11-29T20:59:46 player: played "1.Favorites/Brahamachari_spotdown.org.mp3"
+2026-11-29T21:04:20 player: played "1.Favorites/Shaayar_spotdown.org_1.mp3"
+2026-11-29T21:08:30 player: played "1.Favorites/Jaga Do (feat. Foosie Gang)_spotdown.org.mp3"

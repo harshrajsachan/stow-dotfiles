@@ -1,8 +1,6 @@
 sw_volume: 100
 audio_device_state:1:PulseAudio
-state: pause
-current: 10
-time: 161.05100000000002
+state: stop
 random: 1
 repeat: 0
 single: 0
@@ -12,40 +10,19 @@ mixrampdb: 0
 mixrampdelay: -1
 lastloadedplaylist: 
 playlist_begin
-0:6.MJ/Liberian Girl - 2012 Remastered Version_spotdown.org.mp3
-1:6.MJ/Bad - 2012 Remaster_spotdown.org.mp3
-2:6.MJ/Dirty Diana - 2012 Remaster_spotdown.org.mp3
-3:6.MJ/I Just Can't Stop Loving You (feat. Siedah Garrett) - 2012 Remaster_spotdown.org.mp3
-4:6.MJ/Leave Me Alone - 2012 Remaster_spotdown.org.mp3
-5:6.MJ/Smooth Criminal - 2012 Remaster_spotdown.org.mp3
-6:6.MJ/The Way You Make Me Feel - 2012 Remaster_spotdown.org.mp3
-7:6.MJ/Black or White_spotdown.org.mp3
-8:6.MJ/Heal the World_spotdown.org.mp3
-9:6.MJ/In the Closet_spotdown.org.mp3
-10:6.MJ/Jam_spotdown.org.mp3
-11:6.MJ/Remember the Time_spotdown.org.mp3
-12:6.MJ/2 Bad_spotdown.org.mp3
-13:6.MJ/Scream_spotdown.org.mp3
-14:6.MJ/Smile_spotdown.org.mp3
-15:6.MJ/They Don't Care About Us_spotdown.org.mp3
-16:6.MJ/Break of Dawn_spotdown.org.mp3
-17:6.MJ/Heaven Can Wait_spotdown.org.mp3
-18:6.MJ/You Rock My World_spotdown.org.mp3
-19:6.MJ/Earth Song - Radio Edit_spotdown.org.mp3
-20:6.MJ/Don't Stop 'Til You Get Enough_spotdown.org.mp3
-21:6.MJ/Off the Wall_spotdown.org.mp3
-22:6.MJ/Rock with You - Single Version_spotdown.org.mp3
-23:6.MJ/She's Out of My Life_spotdown.org.mp3
-24:6.MJ/Workin' Day and Night_spotdown.org.mp3
-25:6.MJ/Don’t Matter To Me (with Michael Jackson)_spotdown.org.mp3
-26:6.MJ/Beat It_spotdown.org.mp3
-27:6.MJ/Billie Jean_spotdown.org.mp3
-28:6.MJ/Human Nature_spotdown.org.mp3
-29:6.MJ/P.Y.T. (Pretty Young Thing)_spotdown.org.mp3
-30:6.MJ/The Girl Is Mine (with Paul McCartney)_spotdown.org.mp3
-31:6.MJ/Thriller_spotdown.org.mp3
-32:6.MJ/Wanna Be Startin' Somethin'_spotdown.org.mp3
-33:6.MJ/Blue Gangsta_spotdown.org.mp3
-34:6.MJ/Chicago_spotdown.org.mp3
-35:6.MJ/Love Never Felt So Good_spotdown.org.mp3
+0:1.Favorites/Chris_Grey_-_LET_THE_WORLD_BURN_(mp3.pm).mp3
+1:1.Favorites/Tame Impala - Dracula (Official Video).mp3
+2:1.Favorites/Insane Drippin_spotdown.org.mp3
+3:1.Favorites/Adhura Hee Sahi_spotdown.org.mp3
+4:1.Favorites/Blue Eyes_spotdown.org.mp3
+5:1.Favorites/Desi Kalakaar_spotdown.org.mp3
+6:1.Favorites/702_spotdown.org.mp3
+7:1.Favorites/Guess featuring billie eilish_spotdown.org.mp3
+8:1.Favorites/Goliya_spotdown.org.mp3
+9:1.Favorites/Jaga Do (feat. Foosie Gang)_spotdown.org.mp3
+10:1.Favorites/Daraaz Mein_spotdown.org.mp3
+11:1.Favorites/Brahamachari_spotdown.org.mp3
+12:1.Favorites/Shaayar_spotdown.org_1.mp3
+13:1.Favorites/Ek_Tera_Pyar.mp3
+14:1.Favorites/Billie Jean_spotdown.org.mp3
 playlist_end

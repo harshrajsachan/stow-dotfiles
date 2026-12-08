@@ -1,68 +1,31 @@
-" =========================
-" Minimal .vimrc
-" =========================
+set nocompatible
 
-" Enable syntax highlighting
-" Line numbers
-set number
-set relativenumber
-set shortmess+=I
-set fillchars=eob:-
-            
-
-" Mouse support
-set mouse=a
-
-" Better indentation
-set autoindent
-set smartindent
-set tabstop=2
-set shiftwidth=2
-set expandtab
-
-" Search settings
-set ignorecase
-set smartcase
-set incsearch
-set hlsearch
-
-" Better scrolling
-set scrolloff=8
-
-" Show matching brackets
-set showmatch
-
-" Enable clipboard
 set clipboard=unnamedplus
 
-" Faster updates
-set updatetime=300
-
-" Split behavior
-set splitbelow
-set splitright
-
-" Better backspace behavior
-set backspace=indent,eol,start
-
-" Remove swap/backup files
-set nobackup
-set nowritebackup
-set noswapfile
-
-" Status line
-
-" Leader key
-let mapleader=" "
-
-" Quick save
+let mapleader = " "
 nnoremap <leader>w :w<CR>
+nnoremap <leader>q :q<CR>
+nnoremap <leader>x :wq<CR>
+nnoremap <leader>s :w<CR>:source %<CR>
+nnoremap <leader>t :term<CR>
+nnoremap <leader>v :vsplit<CR>
+nnoremap <leader>h :split<CR>
+nnoremap <leader>e :E<CR>
+nnoremap <leader>b :b<CR>
 
-" Quick quit
-nnoremap <leader>q :q!<CR>
+set ruler
 
-nnoremap <leader>wq :wq<CR>
+vnoremap < <gv
+vnoremap > >gv
 
+vnoremap J :m '>+1<CR>gv=gv
+vnoremap K :m '<-2<CR>gv=gv
 
-" Clear search highlight
-nnoremap <leader>h :nohlsearch<CR>
+nnoremap <C-h> <C-w>h
+nnoremap <C-j> <C-w>j
+nnoremap <C-k> <C-w>k
+nnoremap <C-l> <C-w>l
+set laststatus=0
+
+set fillchars+=vert:.
+
