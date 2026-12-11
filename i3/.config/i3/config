@@ -16,6 +16,8 @@ bindsym $mod+Shift+t exec --no-startup-id ~/.config/i3/scripts/theme-switch
 # Autostart
 exec --no-startup-id dex --autostart --environment i3 
 exec_always --no-startup-id picom --backend glx --config ~/.config/picom/picom.conf
+exec_always --no-startup-id sh -c 'pgrep -x xsettingsd >/dev/null || exec xsettingsd --config "$HOME/.config/xsettingsd/xsettingsd.conf"'
+exec --no-startup-id ~/.config/i3/scripts/theme-switch --apply
 exec_always --no-startup-id i3-swallow
 exec_always --no-startup-id autotiling
 exec_always --no-startup-id ~/.config/i3/scripts/wall_toggle.sh default
@@ -24,6 +26,7 @@ exec_always --no-startup-id setxkbmap -option caps:escape
 exec_always --no-startup-id /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
 exec --no-startup-id xsetroot -cursor_name left_ptr
 exec --no-startup-id sh -c "sleep 0.75 && ~/.config/i3/scripts/lock.sh"
+exec_always --no-startup-id ~/.config/i3/scripts/idle-lock.sh
 exec_always --no-startup-id xrdb -merge ~/.Xresources
 exec_always --no-startup-id xinput set-prop "AlpsPS/2 ALPS GlidePoint" "libinput Tapping Enabled" 1
 exec_always --no-startup-id xinput set-prop "AlpsPS/2 ALPS GlidePoint" "libinput Natural Scrolling Enabled" 1
@@ -219,7 +222,8 @@ bindsym --release Mod1+shift+b exec helium-browser
 bindsym --release Mod1+shift+e exec alacritty -e yazi
 bindsym --release Mod1+shift+n exec --no-startup-id kitty -e nvim
 bindsym --release Mod1+Shift+l exec --no-startup-id kitty -e nvim +'Leet'
-bindsym --release Mod1+r exec localsend
+# LocalSend text-to-clipboard watcher
+exec --no-startup-id ~/.local/bin/localsend-text-watch
 bindsym --release Mod1+shift+q exec kitty -e btop
 bindsym --release Mod1+shift+t exec kitty -e nvim ~/Notes/todo.md
 
@@ -260,16 +264,11 @@ bindsym Mod1+shift+0 exec ~/.config/i3/scripts/border.sh
 default_border pixel 2
 default_floating_border pixel 2
 
-# =================================
 # DESKFLOW CONTROLS
-# =================================
-
-# Start Deskflow
-bindsym $mod+F7 exec --no-startup-id sh -c 'systemctl --user start deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Started successfully"'
-
-# Stop Deskflow
-bindsym $mod+Shift+F7 exec --no-startup-id sh -c 'systemctl --user stop deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Stopped successfully"'
-
-# Restart Deskflow
-bindsym $mod+F8 exec --no-startup-id sh -c 'systemctl --user restart deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Restarted successfully"'
-bindsym $mod+shift+w exec --no-startup-id ~/.local/bin/live-wallpaper
+bindsym --release $mod+F7 exec --no-startup-id sh -c 'systemctl --user start deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Started successfully"'
+bindsym --release $mod+Shift+F7 exec --no-startup-id sh -c 'systemctl --user stop deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Stopped successfully"'
+bindsym --release $mod+F8 exec --no-startup-id sh -c 'systemctl --user restart deskflow.service && notify-send -a "Deskflow" -i input-keyboard "Deskflow" "Restarted successfully"'
+bindsym --release $mod+shift+w exec --no-startup-id ~/.local/bin/live-wallpaper
+bindsym --release Control+Mod1+1 exec --no-startup-id ~/.local/bin/sftp-toggle
+bindsym --release Control+Mod1+2 exec --no-startup-id ~/.local/bin/jellyfin-toggle
+bindsym --release Control+Mod1+3 exec --no-startup-id ~/.local/bin/localsend-toggle

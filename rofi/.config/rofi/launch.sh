@@ -2,6 +2,14 @@
 
 set -e
 
+# Qt applications (e.g. Dolphin) follow the freedesktop dark/light
+# preference only when a portal-backed platform theme is selected.
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
+
+# LibreOffice's gtk3 backend does not reliably follow dark mode on i3;
+# its Qt6 backend does, using the same portal-backed palette.
+export SAL_USE_VCLPLUGIN="${SAL_USE_VCLPLUGIN:-qt6}"
+
 ROFI_DIR="$HOME/.config/rofi"
 
 CONFIG="$ROFI_DIR/rofi.conf"

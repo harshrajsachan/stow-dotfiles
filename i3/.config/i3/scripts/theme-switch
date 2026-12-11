@@ -8,13 +8,22 @@ set -Eeuo pipefail
 
 THEMES_DIR="$HOME/.config/themes"
 CURRENT="$THEMES_DIR/current"
+APPEARANCE_CONF="$THEMES_DIR/appearance.conf"
 
 YAZI_DIR="$HOME/.config/yazi"
 CAVA_DIR="$HOME/.config/cava"
 ROFI_DIR="$HOME/.config/rofi"
 CACHE_DIR="$HOME/.cache"
 
+XSETTINGS_CONF="$HOME/.config/xsettingsd/xsettingsd.conf"
+
 ROFI_LAUNCHER="$ROFI_DIR/launch.sh"
+
+# Qt apps (Dolphin, etc.) need a platform theme to follow the freedesktop
+# appearance setting.  The xdg-desktop-portal plugin reads the same
+# org.freedesktop.appearance color-scheme value that set_system_appearance
+# writes through gsettings, so Qt apps switch between light and dark too.
+QT_PLATFORM_THEME="xdgdesktopportal"
 
 # ============================================================================
 # Helpers
@@ -35,6 +44,505 @@ die() {
     echo "Theme Error: $1" >&2
     exit 1
 }
+
+# ============================================================================
+# Configuration Helpers
+# ============================================================================
+
+conf_get() {
+
+    local FILE="$1"
+    local KEY="$2"
+    local SECTION="${3:-}"
+
+    [[ -f "$FILE" ]] || return 0
+
+    awk -v key="$KEY" -v section="$SECTION" '
+        function trim(s) {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+            return s
+        }
+
+        {
+            line = $0
+            sub(/\r$/, "", line)
+
+            if (line ~ /^[[:space:]]*[#;]/) {
+                next
+            }
+
+            if (line ~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
+                header = line
+                sub(/^[[:space:]]*\[/, "", header)
+                sub(/\][[:space:]]*$/, "", header)
+                current = trim(header)
+                next
+            }
+
+            if (section != "" && current != section) {
+                next
+            }
+
+            if (section == "" && current != "") {
+                next
+            }
+
+            eq = index(line, "=")
+            if (!eq) {
+                next
+            }
+
+            k = trim(substr(line, 1, eq - 1))
+            if (k != key) {
+                next
+            }
+
+            v = trim(substr(line, eq + 1))
+
+            if ((v ~ /^".*"$/) || (v ~ /^\047.*\047$/)) {
+                v = substr(v, 2, length(v) - 2)
+            }
+
+            print v
+            exit
+        }
+    ' "$FILE"
+}
+
+ini_set() {
+
+    local FILE="$1"
+    local SECTION="$2"
+    local KEY="$3"
+    local VALUE="$4"
+    local DIR TMP
+
+    DIR="$(dirname "$FILE")"
+
+    mkdir -p "$DIR" || return 1
+
+    [[ -e "$FILE" ]] || : >"$FILE" || return 1
+
+    TMP="$(mktemp "$FILE.XXXXXX")" || return 1
+
+    if ! awk -v section="$SECTION" -v key="$KEY" -v value="$VALUE" '
+        function trim(s) {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+            return s
+        }
+
+        function is_header(line, header) {
+            if (line !~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
+                return 0
+            }
+
+            header = line
+            sub(/^[[:space:]]*\[/, "", header)
+            sub(/\][[:space:]]*$/, "", header)
+
+            return trim(header) == section
+        }
+
+        BEGIN {
+            in_section = 0
+            updated = 0
+            found = 0
+        }
+
+        {
+            line = $0
+
+            if (line ~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
+
+                if (in_section && !updated) {
+                    print key "=" value
+                    updated = 1
+                }
+
+                if (is_header(line)) {
+                    in_section = 1
+                    found = 1
+                } else {
+                    in_section = 0
+                }
+
+                print line
+                next
+            }
+
+            if (in_section) {
+                eq = index(line, "=")
+
+                if (eq && trim(substr(line, 1, eq - 1)) == key) {
+                    if (!updated) {
+                        print key "=" value
+                        updated = 1
+                    }
+
+                    next
+                }
+            }
+
+            print line
+        }
+
+        END {
+            if (in_section && !updated) {
+                print key "=" value
+                updated = 1
+            }
+
+            if (!found) {
+                if (NR > 0) {
+                    print ""
+                }
+
+                print "[" section "]"
+                print key "=" value
+            }
+        }
+    ' "$FILE" >"$TMP"; then
+        rm -f "$TMP"
+        return 1
+    fi
+
+    chmod --reference="$FILE" "$TMP" 2>/dev/null || true
+
+    mv "$TMP" "$FILE"
+}
+
+xsettings_set() {
+
+    local FILE="$1"
+    local KEY="$2"
+    local VALUE="$3"
+    local DIR TMP
+
+    DIR="$(dirname "$FILE")"
+
+    mkdir -p "$DIR" || return 1
+
+    [[ -e "$FILE" ]] || : >"$FILE" || return 1
+
+    TMP="$(mktemp "$FILE.XXXXXX")" || return 1
+
+    if ! awk -v key="$KEY" -v value="$VALUE" '
+        BEGIN {
+            updated = 0
+        }
+
+        $1 == key {
+            if (!updated) {
+                print key " " value
+                updated = 1
+            }
+
+            next
+        }
+
+        {
+            print
+        }
+
+        END {
+            if (!updated) {
+                print key " " value
+            }
+        }
+    ' "$FILE" >"$TMP"; then
+        rm -f "$TMP"
+        return 1
+    fi
+
+    chmod --reference="$FILE" "$TMP" 2>/dev/null || true
+
+    mv "$TMP" "$FILE"
+}
+
+reload_xsettingsd() {
+
+    if ! command -v xsettingsd >/dev/null 2>&1; then
+        echo "Warning: xsettingsd not installed; GTK apps may not refresh live" >&2
+        return 0
+    fi
+
+    if pgrep -x xsettingsd >/dev/null 2>&1; then
+
+        pkill -HUP -x xsettingsd 2>/dev/null || true
+
+    elif [[ -n "${DISPLAY:-}" ]]; then
+
+        setsid xsettingsd --config "$XSETTINGS_CONF" \
+            >/dev/null 2>&1 &
+        disown 2>/dev/null || true
+
+    fi
+}
+
+configure_qt_environment() {
+
+    if [[ -z "${QT_QPA_PLATFORMTHEME:-}" ]]; then
+        export QT_QPA_PLATFORMTHEME="$QT_PLATFORM_THEME"
+    fi
+
+    # LibreOffice ships gtk3/gen/kf6/qt6 VCL plugins.  The gtk3 plugin
+    # does not reliably detect the dark variant on a bare i3 session, but
+    # the qt6 plugin follows the same portal-backed palette as Dolphin.
+    if [[ -z "${SAL_USE_VCLPLUGIN:-}" ]]; then
+        export SAL_USE_VCLPLUGIN="qt6"
+    fi
+
+    # Make sure apps started later through D-Bus/systemd activation also
+    # inherit the platform theme instead of falling back to the plain
+    # Fusion palette.
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+        dbus-update-activation-environment \
+            --systemd \
+            QT_QPA_PLATFORMTHEME="$QT_QPA_PLATFORMTHEME" \
+            SAL_USE_VCLPLUGIN="$SAL_USE_VCLPLUGIN" \
+            >/dev/null 2>&1 || true
+    fi
+}
+
+restart_dolphin() {
+
+    # Only restart Dolphin when it is actually running; at login time it
+    # usually is not, so this is a no-op.
+    pgrep -x dolphin >/dev/null 2>&1 || return 0
+
+    if command -v kquitapp6 >/dev/null 2>&1; then
+        kquitapp6 dolphin >/dev/null 2>&1 || true
+    else
+        pkill -x dolphin >/dev/null 2>&1 || true
+    fi
+
+    for _ in {1..20}; do
+        pgrep -x dolphin >/dev/null 2>&1 || break
+        sleep 0.1
+    done
+
+    if pgrep -x dolphin >/dev/null 2>&1; then
+        pkill -9 -x dolphin >/dev/null 2>&1 || true
+        sleep 0.2
+    fi
+
+    setsid env \
+        QT_QPA_PLATFORMTHEME="$QT_QPA_PLATFORMTHEME" \
+        SAL_USE_VCLPLUGIN="$SAL_USE_VCLPLUGIN" \
+        dolphin >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+}
+
+# ============================================================================
+# Theme Appearance
+# ============================================================================
+
+get_theme_appearance() {
+
+    local THEME_DIR="$1"
+    local CONF="$THEME_DIR/theme.conf"
+    local VALUE=""
+
+    if [[ -f "$CONF" ]]; then
+        VALUE="$(conf_get "$CONF" APPEARANCE || true)"
+    fi
+
+    case "${VALUE,,}" in
+    light)
+        printf '%s\n' "light"
+        ;;
+    dark)
+        printf '%s\n' "dark"
+        ;;
+    "")
+        printf '%s\n' "dark"
+        ;;
+    *)
+        echo "Warning: invalid APPEARANCE '$VALUE' in $CONF; using dark" >&2
+        printf '%s\n' "dark"
+        ;;
+    esac
+}
+
+load_appearance_profile() {
+
+    local MODE="$1"
+
+    COLOR_SCHEME=""
+    GTK_THEME=""
+    GTK_PREFER_DARK=""
+    GTK_ICON_THEME=""
+
+    if [[ -f "$APPEARANCE_CONF" ]]; then
+        COLOR_SCHEME="$(conf_get "$APPEARANCE_CONF" COLOR_SCHEME "$MODE" || true)"
+        GTK_THEME="$(conf_get "$APPEARANCE_CONF" GTK_THEME "$MODE" || true)"
+        GTK_PREFER_DARK="$(conf_get "$APPEARANCE_CONF" GTK_PREFER_DARK "$MODE" || true)"
+        GTK_ICON_THEME="$(conf_get "$APPEARANCE_CONF" GTK_ICON_THEME "$MODE" || true)"
+    fi
+
+    if [[ "$MODE" == "light" ]]; then
+        COLOR_SCHEME="${COLOR_SCHEME:-prefer-light}"
+        GTK_THEME="${GTK_THEME:-Adwaita}"
+        GTK_PREFER_DARK="${GTK_PREFER_DARK:-0}"
+    else
+        COLOR_SCHEME="${COLOR_SCHEME:-prefer-dark}"
+        GTK_THEME="${GTK_THEME:-Adwaita-dark}"
+        GTK_PREFER_DARK="${GTK_PREFER_DARK:-1}"
+    fi
+}
+
+# ============================================================================
+# System Appearance
+# ============================================================================
+
+set_system_appearance() {
+
+    local MODE="$1"
+    local GTK_SETTINGS
+    local PREV_COLOR_SCHEME=""
+
+    load_appearance_profile "$MODE"
+
+    configure_qt_environment
+
+    if command -v gsettings >/dev/null 2>&1; then
+
+        PREV_COLOR_SCHEME="$(gsettings get org.gnome.desktop.interface color-scheme \
+            2>/dev/null | tr -d "'" || true)"
+
+        gsettings set org.gnome.desktop.interface color-scheme "$COLOR_SCHEME" \
+            2>/dev/null || true
+
+        if [[ -n "$GTK_THEME" ]]; then
+            gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME" \
+                2>/dev/null || true
+        fi
+
+        if [[ -n "$GTK_ICON_THEME" ]]; then
+            gsettings set org.gnome.desktop.interface icon-theme "$GTK_ICON_THEME" \
+                2>/dev/null || true
+        fi
+
+    else
+
+        echo "Warning: gsettings not installed; skipping desktop settings"
+
+    fi
+
+    for GTK_SETTINGS in \
+        "$HOME/.config/gtk-3.0/settings.ini" \
+        "$HOME/.config/gtk-4.0/settings.ini"; do
+
+        if [[ -n "$GTK_THEME" ]]; then
+            ini_set "$GTK_SETTINGS" Settings gtk-theme-name "$GTK_THEME" \
+                2>/dev/null ||
+                echo "Warning: could not update $GTK_SETTINGS" >&2
+        fi
+
+        ini_set "$GTK_SETTINGS" Settings gtk-application-prefer-dark-theme "$GTK_PREFER_DARK" \
+            2>/dev/null ||
+            echo "Warning: could not update $GTK_SETTINGS" >&2
+
+        if [[ -n "$GTK_ICON_THEME" ]]; then
+            ini_set "$GTK_SETTINGS" Settings gtk-icon-theme-name "$GTK_ICON_THEME" \
+                2>/dev/null ||
+                echo "Warning: could not update $GTK_SETTINGS" >&2
+        fi
+
+    done
+
+    if [[ -n "$GTK_THEME" ]]; then
+        xsettings_set "$XSETTINGS_CONF" "Net/ThemeName" "\"$GTK_THEME\"" \
+            2>/dev/null ||
+            echo "Warning: could not update $XSETTINGS_CONF" >&2
+    fi
+
+    if [[ -n "$GTK_ICON_THEME" ]]; then
+        xsettings_set "$XSETTINGS_CONF" "Net/IconThemeName" "\"$GTK_ICON_THEME\"" \
+            2>/dev/null ||
+            echo "Warning: could not update $XSETTINGS_CONF" >&2
+    fi
+
+    reload_xsettingsd
+
+    restart_dolphin
+
+    if pgrep -x soffice.bin >/dev/null 2>&1 &&
+        [[ "$PREV_COLOR_SCHEME" != "$COLOR_SCHEME" ]]; then
+
+        notify \
+            -t 5000 \
+            "LibreOffice" \
+            "Restart LibreOffice to apply the new appearance"
+
+    fi
+
+    echo "System appearance: ${MODE^^}"
+}
+
+# ============================================================================
+# Command Line
+# ============================================================================
+
+case "${1:-}" in
+
+--appearance)
+
+    MODE="${2:-}"
+
+    if [[ "$MODE" != "light" && "$MODE" != "dark" ]]; then
+        die "Usage: $0 --appearance light|dark"
+    fi
+
+    set_system_appearance "$MODE"
+    exit 0
+    ;;
+
+--apply)
+
+    if [[ ! -L "$CURRENT" ]]; then
+        die "No active theme symlink: $CURRENT"
+    fi
+
+    APPLY_THEME_PATH="$(readlink -f "$CURRENT" 2>/dev/null || true)"
+
+    if [[ -z "$APPLY_THEME_PATH" || ! -d "$APPLY_THEME_PATH" ]]; then
+        die "Active theme is missing or broken"
+    fi
+
+    set_system_appearance "$(get_theme_appearance "$APPLY_THEME_PATH")"
+    exit 0
+    ;;
+
+--status)
+
+    if [[ -L "$CURRENT" ]]; then
+        STATUS_THEME_PATH="$(readlink -f "$CURRENT" 2>/dev/null || true)"
+    else
+        STATUS_THEME_PATH=""
+    fi
+
+    echo "Theme: ${STATUS_THEME_PATH:+$(basename "$STATUS_THEME_PATH")}"
+
+    if [[ -n "$STATUS_THEME_PATH" && -d "$STATUS_THEME_PATH" ]]; then
+        echo "Appearance: $(get_theme_appearance "$STATUS_THEME_PATH")"
+    fi
+
+    if command -v gsettings >/dev/null 2>&1; then
+        echo "GTK theme: $(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null || true)"
+        echo "Color scheme: $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null || true)"
+    fi
+
+    if pgrep -x xsettingsd >/dev/null 2>&1; then
+        echo "xsettingsd: running"
+    else
+        echo "xsettingsd: stopped"
+    fi
+
+    exit 0
+    ;;
+
+esac
 
 # ============================================================================
 # Validate Base Configuration
@@ -82,28 +590,13 @@ SELECTED="$(
 # ============================================================================
 # Clean Selection
 # ============================================================================
-#
-# Handles:
-#
-#   "catppuccin"
-#   "  catppuccin"
-#   "catppuccin  "
-#   "  catppuccin  "
-#   "● catppuccin"
-#   CRLF
-#
-# ============================================================================
 
-# Remove CR
 SELECTED="${SELECTED//$'\r'/}"
 
-# Remove old selection marker
 SELECTED="${SELECTED#● }"
 
-# Remove leading whitespace
 SELECTED="${SELECTED#"${SELECTED%%[![:space:]]*}"}"
 
-# Remove trailing whitespace
 SELECTED="${SELECTED%"${SELECTED##*[![:space:]]}"}"
 
 # ============================================================================
@@ -118,13 +611,6 @@ NEXT_DIR="$THEMES_DIR/$NEXT_THEME"
 # ============================================================================
 # HARD PROTECTION
 # ============================================================================
-#
-# "current" is NOT a theme.
-#
-# It is a special symlink that points to the active theme.
-# Never allow it to be selected or used as a destination.
-#
-# ============================================================================
 
 if [[ "$NEXT_THEME" == "current" ]]; then
 
@@ -134,19 +620,6 @@ fi
 
 # ============================================================================
 # Protect Against Path Traversal
-# ============================================================================
-#
-# Theme names must be simple directory names.
-#
-# Reject:
-#
-#   /
-#   ..
-#   .
-#   ./theme
-#   ../theme
-#   foo/bar
-#
 # ============================================================================
 
 if [[ "$NEXT_THEME" == "." ||
@@ -215,6 +688,8 @@ if [[ "$NEXT_THEME" == "$CURRENT_THEME" ]]; then
     exit 0
 fi
 
+APPEARANCE="$(get_theme_appearance "$NEXT_DIR")"
+
 # ============================================================================
 # Information
 # ============================================================================
@@ -226,6 +701,7 @@ echo "============================================================"
 echo " Old : ${CURRENT_THEME:-none}"
 echo " New : $NEXT_THEME"
 echo " Path: $NEXT_DIR"
+echo " Mode: ${APPEARANCE^^}"
 echo "============================================================"
 echo
 
@@ -262,7 +738,13 @@ if [[ "$CURRENT_THEME_PATH" != "$NEXT_RESOLVED" ]]; then
 fi
 
 # ============================================================================
-# 2. Rofi Palette
+# 2. System Appearance
+# ============================================================================
+
+set_system_appearance "$APPEARANCE"
+
+# ============================================================================
+# 3. Rofi Palette
 # ============================================================================
 
 ROFI_PALETTE="$CURRENT/rofi.rasi"
@@ -281,7 +763,7 @@ else
 fi
 
 # ============================================================================
-# 3. CAVA
+# 4. CAVA
 # ============================================================================
 
 CAVA_CONFIG="$CURRENT/cava.conf"
@@ -305,7 +787,7 @@ if [[ -f "$CAVA_CONFIG" ]]; then
 fi
 
 # ============================================================================
-# 4. Yazi
+# 5. Yazi
 # ============================================================================
 
 YAZI_CONFIG="$CURRENT/yazi.toml"
@@ -352,7 +834,7 @@ if command -v ya >/dev/null 2>&1 &&
 fi
 
 # ============================================================================
-# 5. Wallpaper
+# 6. Wallpaper
 # ============================================================================
 
 WALLPAPER_DIR="$CURRENT/wallpapers"
@@ -362,13 +844,10 @@ if [[ -f "$DEFAULT_FILE" ]]; then
 
     DEFAULT_NAME="$(<"$DEFAULT_FILE")"
 
-    # Remove CRLF
     DEFAULT_NAME="${DEFAULT_NAME//$'\r'/}"
 
-    # Remove leading whitespace
     DEFAULT_NAME="${DEFAULT_NAME#"${DEFAULT_NAME%%[![:space:]]*}"}"
 
-    # Remove trailing whitespace
     DEFAULT_NAME="${DEFAULT_NAME%"${DEFAULT_NAME##*[![:space:]]}"}"
 
     DEFAULT_WALL="$WALLPAPER_DIR/$DEFAULT_NAME"
@@ -390,7 +869,7 @@ if [[ -f "$DEFAULT_FILE" ]]; then
 fi
 
 # ============================================================================
-# 6. Wallpaper State
+# 7. Wallpaper State
 # ============================================================================
 
 WALL_STATE="$CACHE_DIR/theme_wall_index"
@@ -403,7 +882,7 @@ mkdir -p "$CACHE_DIR"
 } >"$WALL_STATE"
 
 # ============================================================================
-# 7. Dunst
+# 8. Dunst
 # ============================================================================
 
 if command -v dunstctl >/dev/null 2>&1; then
@@ -414,7 +893,7 @@ if command -v dunstctl >/dev/null 2>&1; then
 fi
 
 # ============================================================================
-# 8. Polybar
+# 9. Polybar
 # ============================================================================
 
 if command -v polybar-msg >/dev/null 2>&1; then
@@ -425,7 +904,7 @@ if command -v polybar-msg >/dev/null 2>&1; then
 fi
 
 # ============================================================================
-# 9. i3
+# 10. i3
 # ============================================================================
 
 if command -v i3-msg >/dev/null 2>&1; then
@@ -436,7 +915,7 @@ if command -v i3-msg >/dev/null 2>&1; then
 fi
 
 # ============================================================================
-# 10. Kitty
+# 11. Kitty
 # ============================================================================
 
 if command -v kitten >/dev/null 2>&1 &&
@@ -465,14 +944,29 @@ if command -v kitten >/dev/null 2>&1 &&
 fi
 
 # ============================================================================
-# 11. Current Theme Marker
+# 12. Alacritty
+# ============================================================================
+
+ALACRITTY_CONF="$HOME/.config/alacritty/alacritty.toml"
+
+if pgrep -x alacritty >/dev/null 2>&1 &&
+    [[ -f "$ALACRITTY_CONF" ]]; then
+
+    # Alacritty imports the theme from the current symlink, but its live
+    # reload watcher only reacts to the main config file changing.
+    touch "$ALACRITTY_CONF" 2>/dev/null || true
+
+fi
+
+# ============================================================================
+# 13. Current Theme Marker
 # ============================================================================
 
 printf '%s\n' "$NEXT_THEME" \
     >"$CACHE_DIR/current-theme"
 
 # ============================================================================
-# 12. Success Notification
+# 14. Success Notification
 # ============================================================================
 
 notify \
@@ -485,5 +979,6 @@ echo "============================================================"
 echo " Theme switched successfully"
 echo "============================================================"
 echo "  ${CURRENT_THEME:-none} → $NEXT_THEME"
+echo "  System: ${APPEARANCE^^}"
 echo "============================================================"
 echo
