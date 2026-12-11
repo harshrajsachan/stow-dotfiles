@@ -1,6 +1,6 @@
 #!/bin/bash
 
-CONFIG="$HOME/.config/themes/current/i3lock.conf"
+CONFIG="$HOME/.config/themes/runtime/i3lock.conf"
 source "$CONFIG"
 
 SCREEN_OFF_AFTER="${SCREEN_OFF_AFTER:-5}"

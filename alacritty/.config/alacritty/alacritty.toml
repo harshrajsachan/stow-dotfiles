@@ -4,7 +4,7 @@
 
 [general]
 import = [
-    "~/.config/themes/current/alacritty.toml"
+    "~/.config/themes/runtime/alacritty.toml"
 ]
 
 live_config_reload = true

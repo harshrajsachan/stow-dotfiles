@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Keep non-theme windows translucent only while transparency is enabled.
+
+Theme surfaces (kitty, alacritty, rofi, polybar, dunst, i3lock) manage their
+own alpha. This watcher only touches other normal windows, using
+_NET_WM_WINDOW_OPACITY so Picom keeps its global opacity at 1.0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+STATE = HOME / ".config" / "themes" / "state.json"
+LOCK = Path("/tmp/theme-transparency-watch.lock")
+OPACITY = int(os.environ.get("THEME_TRANSPARENCY_OPACITY", "88"))
+MARKER = "_THEME_ENGINE_TRANSPARENCY"
+PROPERTY = "_NET_WM_WINDOW_OPACITY"
+EXCLUDED = {
+    "alacritty",
+    "dunst",
+    "i3bar",
+    "i3lock",
+    "kitty",
+    "picom",
+    "polybar",
+    "rofi",
+}
+SKIP_TYPES = {
+    "_NET_WM_WINDOW_TYPE_DESKTOP",
+    "_NET_WM_WINDOW_TYPE_DOCK",
+    "_NET_WM_WINDOW_TYPE_TOOLTIP",
+}
+
+
+def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, text=True, capture_output=True, check=False)
+
+
+def state_on() -> bool:
+    try:
+        return bool(json.loads(STATE.read_text()).get("transparency"))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def window_ids() -> list[str]:
+    output = run(["xprop", "-root", "_NET_CLIENT_LIST"]).stdout
+    return re.findall(r"0x[0-9A-Fa-f]+", output)
+
+
+def property_value(window: str, name: str) -> str:
+    return run(["xprop", "-id", window, name]).stdout
+
+
+def has_property(window: str, name: str) -> bool:
+    output = property_value(window, name)
+    return "not found" not in output and "no such atom" not in output
+
+
+def window_classes(window: str) -> set[str]:
+    output = property_value(window, "WM_CLASS")
+    values = re.findall(r'"([^"]*)"', output)
+    return {value.strip().lower() for value in values if value.strip()}
+
+
+def skip_window(window: str) -> bool:
+    classes = window_classes(window)
+    if classes & EXCLUDED:
+        return True
+    types = property_value(window, "_NET_WM_WINDOW_TYPE")
+    return any(window_type in types for window_type in SKIP_TYPES)
+
+
+def set_marker(window: str) -> None:
+    if has_property(window, MARKER):
+        return
+    run([
+        "xprop", "-id", window,
+        "-f", MARKER, "8u",
+        "-set", MARKER, "1",
+    ])
+
+
+def clear_marker(window: str) -> None:
+    if has_property(window, MARKER):
+        run(["xprop", "-id", window, "-remove", MARKER])
+
+
+def apply_to_window(window: str, enabled: bool) -> None:
+    if skip_window(window):
+        return
+    if enabled:
+        set_marker(window)
+        run([
+            "xprop", "-id", window,
+            "-f", PROPERTY, "32c",
+            "-set", PROPERTY, str(round(0xFFFFFFFF * OPACITY / 100)),
+        ])
+        return
+    if not has_property(window, MARKER):
+        return
+    if has_property(window, PROPERTY):
+        run(["xprop", "-id", window, "-remove", PROPERTY])
+    clear_marker(window)
+
+
+def apply_all() -> None:
+    enabled = state_on()
+    for window in window_ids():
+        apply_to_window(window, enabled)
+
+
+def daemon() -> None:
+    import fcntl
+
+    lock = LOCK.open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+
+    apply_all()
+    process = subprocess.Popen(
+        ["i3-msg", "-t", "subscribe", "-m", '["window"]'],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout is not None
+    for line in process.stdout:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("change") not in {"new", "title", "move", "floating", "fullscreen_mode"}:
+            continue
+        window_id = event.get("container", {}).get("id")
+        if isinstance(window_id, int):
+            apply_to_window(hex(window_id), state_on())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--daemon", action="store_true")
+    args = parser.parse_args()
+
+    if args.apply:
+        apply_all()
+    if args.daemon:
+        daemon()
+    if not args.apply and not args.daemon:
+        apply_all()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        raise SystemExit(130)

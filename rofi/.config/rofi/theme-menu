@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Rofi front-end for theme-switch. Keeps one menu open and returns to the
+# main screen after each change so theme, variant and transparency can be
+# combined in any order.
+
+set -u
+
+ROFI_DIR="$HOME/.config/rofi"
+CONFIG="$ROFI_DIR/rofi.conf"
+STYLE="$ROFI_DIR/style-6.rasi"
+SWITCH="$HOME/.config/i3/scripts/theme-switch"
+STATE="$HOME/.config/themes/state.json"
+PALETTES="$HOME/.config/themes/palettes"
+
+if [[ ! -x "$SWITCH" ]]; then
+    notify-send "Theme Error" "theme-switch is missing or not executable" 2>/dev/null || true
+    exit 1
+fi
+
+rofi_menu() {
+    rofi \
+        -dmenu \
+        -i \
+        -no-custom \
+        -config "$CONFIG" \
+        -theme "$STYLE" \
+        "$@"
+}
+
+read_state() {
+    python3 - "$STATE" <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+state = json.loads(path.read_text()) if path.exists() else {}
+print(state.get("theme", "papercolor"))
+print(state.get("variant", "dark"))
+print("on" if state.get("transparency", False) else "off")
+PY
+}
+
+current_theme() { read_state | sed -n '1p'; }
+current_variant() { read_state | sed -n '2p'; }
+current_transparency() { read_state | sed -n '3p'; }
+
+pretty_theme() {
+    local theme="$1"
+    case "$theme" in
+        catppuccin) printf 'Catppuccin' ;;
+        gruvbox)    printf 'Gruvbox' ;;
+        everforest) printf 'Everforest' ;;
+        papercolor) printf 'PaperColor' ;;
+        twilight)   printf 'Twilight' ;;
+        nord)       printf 'Nord' ;;
+        sakura)     printf 'Sakura' ;;
+        berserk)    printf 'Berserk' ;;
+        *)          printf '%s' "$theme" ;;
+    esac
+}
+
+variant_label() {
+    [[ "$1" == "dark" ]] && printf 'Dark' || printf 'Light'
+}
+
+transparency_label() {
+    [[ "$1" == "on" ]] && printf 'On' || printf 'Off'
+}
+
+choose_theme() {
+    local active selection
+    active="$(current_theme)"
+    local menu=""
+    local palette name
+
+    while IFS= read -r palette; do
+        name="$(basename "$palette" .json)"
+        if [[ "$name" == "$active" ]]; then
+            menu+="● $(pretty_theme "$name")"
+        else
+            menu+="  $(pretty_theme "$name")"
+        fi
+        menu+=$'\n'
+    done < <(find "$PALETTES" -maxdepth 1 -type f -name '*.json' | sort)
+
+    selection="$(printf '%s' "$menu" | rofi_menu -p "Theme")" || return 0
+    [[ -n "$selection" ]] || return 0
+    selection="${selection#●}"
+    selection="${selection# }"
+    selection="${selection# }"
+
+    local theme
+    for palette in "$PALETTES"/*.json; do
+        name="$(basename "$palette" .json)"
+        if [[ "$(pretty_theme "$name")" == "$selection" ]]; then
+            theme="$name"
+            break
+        fi
+    done
+
+    [[ -n "${theme:-}" ]] || return 0
+    "$SWITCH" "$theme" >/dev/null
+}
+
+choose_variant() {
+    local active selection
+    active="$(current_variant)"
+    selection="$(
+        {
+            [[ "$active" == "dark" ]] && printf '● Dark\n  Light\n' || printf '  Dark\n● Light\n'
+        } | rofi_menu -p "Variant"
+    )" || return 0
+    [[ -n "$selection" ]] || return 0
+    selection="${selection#●}"
+    selection="${selection# }"
+    selection="${selection# }"
+    case "$selection" in
+        Dark)  "$SWITCH" --variant dark >/dev/null ;;
+        Light) "$SWITCH" --variant light >/dev/null ;;
+    esac
+}
+
+toggle_transparency() {
+    local selection
+    selection="$(
+        {
+            if [[ "$(current_transparency)" == "on" ]]; then
+                printf '● On\n  Off\n'
+            else
+                printf '  On\n● Off\n'
+            fi
+        } | rofi_menu -p "Transparency"
+    )" || return 0
+    [[ -n "$selection" ]] || return 0
+    selection="${selection#●}"
+    selection="${selection# }"
+    selection="${selection# }"
+    case "$selection" in
+        On)  "$SWITCH" --transparency on >/dev/null ;;
+        Off) "$SWITCH" --transparency off >/dev/null ;;
+    esac
+}
+
+while true; do
+    theme="$(current_theme)"
+    variant="$(current_variant)"
+    transparency="$(current_transparency)"
+
+    choice="$(
+        printf 'Theme          %s\nVariant        %s\nTransparency   %s\nReset to defaults\nDone\n' \
+            "$(pretty_theme "$theme")" \
+            "$(variant_label "$variant")" \
+            "$(transparency_label "$transparency")" |
+        rofi_menu -p "Appearance"
+    )" || exit 0
+
+    case "$choice" in
+        Theme*)        choose_theme ;;
+        Variant*)      choose_variant ;;
+        Transparency*) toggle_transparency ;;
+        Reset*)        "$SWITCH" --reset >/dev/null ;;
+        Done|"")       exit 0 ;;
+    esac
+done

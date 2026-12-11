@@ -44,10 +44,10 @@ separator_height = 0
 frame_width = 2
 corner_radius = 14
 
-transparency = 10
+transparency = 0
 
 # =========================
 # Theme
 # =========================
 
-include /home/harsh/.config/themes/current/dunst.conf
+include /home/harsh/.config/themes/runtime/dunst.conf

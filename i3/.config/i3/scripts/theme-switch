@@ -1,984 +1,534 @@
-#!/bin/bash
-
-set -Eeuo pipefail
-
-# ============================================================================
-# Ultimate Theme Switcher
-# ============================================================================
-
-THEMES_DIR="$HOME/.config/themes"
-CURRENT="$THEMES_DIR/current"
-APPEARANCE_CONF="$THEMES_DIR/appearance.conf"
-
-YAZI_DIR="$HOME/.config/yazi"
-CAVA_DIR="$HOME/.config/cava"
-ROFI_DIR="$HOME/.config/rofi"
-CACHE_DIR="$HOME/.cache"
-
-XSETTINGS_CONF="$HOME/.config/xsettingsd/xsettingsd.conf"
-
-ROFI_LAUNCHER="$ROFI_DIR/launch.sh"
-
-# Qt apps (Dolphin, etc.) need a platform theme to follow the freedesktop
-# appearance setting.  The xdg-desktop-portal plugin reads the same
-# org.freedesktop.appearance color-scheme value that set_system_appearance
-# writes through gsettings, so Qt apps switch between light and dark too.
-QT_PLATFORM_THEME="xdgdesktopportal"
-
-# ============================================================================
-# Helpers
-# ============================================================================
-
-notify() {
-    if command -v notify-send >/dev/null 2>&1; then
-        notify-send "$@"
-    fi
-}
-
-die() {
-    notify \
-        -u critical \
-        "Theme Error" \
-        "$1"
-
-    echo "Theme Error: $1" >&2
-    exit 1
-}
-
-# ============================================================================
-# Configuration Helpers
-# ============================================================================
-
-conf_get() {
-
-    local FILE="$1"
-    local KEY="$2"
-    local SECTION="${3:-}"
-
-    [[ -f "$FILE" ]] || return 0
-
-    awk -v key="$KEY" -v section="$SECTION" '
-        function trim(s) {
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
-            return s
-        }
-
-        {
-            line = $0
-            sub(/\r$/, "", line)
-
-            if (line ~ /^[[:space:]]*[#;]/) {
-                next
-            }
-
-            if (line ~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
-                header = line
-                sub(/^[[:space:]]*\[/, "", header)
-                sub(/\][[:space:]]*$/, "", header)
-                current = trim(header)
-                next
-            }
-
-            if (section != "" && current != section) {
-                next
-            }
-
-            if (section == "" && current != "") {
-                next
-            }
-
-            eq = index(line, "=")
-            if (!eq) {
-                next
-            }
-
-            k = trim(substr(line, 1, eq - 1))
-            if (k != key) {
-                next
-            }
-
-            v = trim(substr(line, eq + 1))
-
-            if ((v ~ /^".*"$/) || (v ~ /^\047.*\047$/)) {
-                v = substr(v, 2, length(v) - 2)
-            }
-
-            print v
-            exit
-        }
-    ' "$FILE"
-}
-
-ini_set() {
-
-    local FILE="$1"
-    local SECTION="$2"
-    local KEY="$3"
-    local VALUE="$4"
-    local DIR TMP
-
-    DIR="$(dirname "$FILE")"
-
-    mkdir -p "$DIR" || return 1
-
-    [[ -e "$FILE" ]] || : >"$FILE" || return 1
-
-    TMP="$(mktemp "$FILE.XXXXXX")" || return 1
-
-    if ! awk -v section="$SECTION" -v key="$KEY" -v value="$VALUE" '
-        function trim(s) {
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
-            return s
-        }
-
-        function is_header(line, header) {
-            if (line !~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
-                return 0
-            }
-
-            header = line
-            sub(/^[[:space:]]*\[/, "", header)
-            sub(/\][[:space:]]*$/, "", header)
-
-            return trim(header) == section
-        }
-
-        BEGIN {
-            in_section = 0
-            updated = 0
-            found = 0
-        }
-
-        {
-            line = $0
-
-            if (line ~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
-
-                if (in_section && !updated) {
-                    print key "=" value
-                    updated = 1
-                }
-
-                if (is_header(line)) {
-                    in_section = 1
-                    found = 1
-                } else {
-                    in_section = 0
-                }
-
-                print line
-                next
-            }
-
-            if (in_section) {
-                eq = index(line, "=")
-
-                if (eq && trim(substr(line, 1, eq - 1)) == key) {
-                    if (!updated) {
-                        print key "=" value
-                        updated = 1
-                    }
-
-                    next
-                }
-            }
-
-            print line
-        }
-
-        END {
-            if (in_section && !updated) {
-                print key "=" value
-                updated = 1
-            }
-
-            if (!found) {
-                if (NR > 0) {
-                    print ""
-                }
-
-                print "[" section "]"
-                print key "=" value
-            }
-        }
-    ' "$FILE" >"$TMP"; then
-        rm -f "$TMP"
-        return 1
-    fi
-
-    chmod --reference="$FILE" "$TMP" 2>/dev/null || true
-
-    mv "$TMP" "$FILE"
-}
-
-xsettings_set() {
-
-    local FILE="$1"
-    local KEY="$2"
-    local VALUE="$3"
-    local DIR TMP
-
-    DIR="$(dirname "$FILE")"
-
-    mkdir -p "$DIR" || return 1
-
-    [[ -e "$FILE" ]] || : >"$FILE" || return 1
-
-    TMP="$(mktemp "$FILE.XXXXXX")" || return 1
-
-    if ! awk -v key="$KEY" -v value="$VALUE" '
-        BEGIN {
-            updated = 0
-        }
-
-        $1 == key {
-            if (!updated) {
-                print key " " value
-                updated = 1
-            }
-
-            next
-        }
-
-        {
-            print
-        }
-
-        END {
-            if (!updated) {
-                print key " " value
-            }
-        }
-    ' "$FILE" >"$TMP"; then
-        rm -f "$TMP"
-        return 1
-    fi
-
-    chmod --reference="$FILE" "$TMP" 2>/dev/null || true
-
-    mv "$TMP" "$FILE"
-}
-
-reload_xsettingsd() {
-
-    if ! command -v xsettingsd >/dev/null 2>&1; then
-        echo "Warning: xsettingsd not installed; GTK apps may not refresh live" >&2
-        return 0
-    fi
-
-    if pgrep -x xsettingsd >/dev/null 2>&1; then
-
-        pkill -HUP -x xsettingsd 2>/dev/null || true
-
-    elif [[ -n "${DISPLAY:-}" ]]; then
-
-        setsid xsettingsd --config "$XSETTINGS_CONF" \
-            >/dev/null 2>&1 &
-        disown 2>/dev/null || true
-
-    fi
-}
-
-configure_qt_environment() {
-
-    if [[ -z "${QT_QPA_PLATFORMTHEME:-}" ]]; then
-        export QT_QPA_PLATFORMTHEME="$QT_PLATFORM_THEME"
-    fi
-
-    # LibreOffice ships gtk3/gen/kf6/qt6 VCL plugins.  The gtk3 plugin
-    # does not reliably detect the dark variant on a bare i3 session, but
-    # the qt6 plugin follows the same portal-backed palette as Dolphin.
-    if [[ -z "${SAL_USE_VCLPLUGIN:-}" ]]; then
-        export SAL_USE_VCLPLUGIN="qt6"
-    fi
-
-    # Make sure apps started later through D-Bus/systemd activation also
-    # inherit the platform theme instead of falling back to the plain
-    # Fusion palette.
-    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-        dbus-update-activation-environment \
-            --systemd \
-            QT_QPA_PLATFORMTHEME="$QT_QPA_PLATFORMTHEME" \
-            SAL_USE_VCLPLUGIN="$SAL_USE_VCLPLUGIN" \
-            >/dev/null 2>&1 || true
-    fi
-}
-
-restart_dolphin() {
-
-    # Only restart Dolphin when it is actually running; at login time it
-    # usually is not, so this is a no-op.
-    pgrep -x dolphin >/dev/null 2>&1 || return 0
-
-    if command -v kquitapp6 >/dev/null 2>&1; then
-        kquitapp6 dolphin >/dev/null 2>&1 || true
-    else
-        pkill -x dolphin >/dev/null 2>&1 || true
-    fi
-
-    for _ in {1..20}; do
-        pgrep -x dolphin >/dev/null 2>&1 || break
-        sleep 0.1
-    done
-
-    if pgrep -x dolphin >/dev/null 2>&1; then
-        pkill -9 -x dolphin >/dev/null 2>&1 || true
-        sleep 0.2
-    fi
-
-    setsid env \
-        QT_QPA_PLATFORMTHEME="$QT_QPA_PLATFORMTHEME" \
-        SAL_USE_VCLPLUGIN="$SAL_USE_VCLPLUGIN" \
-        dolphin >/dev/null 2>&1 &
-    disown 2>/dev/null || true
-}
-
-# ============================================================================
-# Theme Appearance
-# ============================================================================
-
-get_theme_appearance() {
-
-    local THEME_DIR="$1"
-    local CONF="$THEME_DIR/theme.conf"
-    local VALUE=""
-
-    if [[ -f "$CONF" ]]; then
-        VALUE="$(conf_get "$CONF" APPEARANCE || true)"
-    fi
-
-    case "${VALUE,,}" in
-    light)
-        printf '%s\n' "light"
-        ;;
-    dark)
-        printf '%s\n' "dark"
-        ;;
-    "")
-        printf '%s\n' "dark"
-        ;;
-    *)
-        echo "Warning: invalid APPEARANCE '$VALUE' in $CONF; using dark" >&2
-        printf '%s\n' "dark"
-        ;;
-    esac
-}
-
-load_appearance_profile() {
-
-    local MODE="$1"
-
-    COLOR_SCHEME=""
-    GTK_THEME=""
-    GTK_PREFER_DARK=""
-    GTK_ICON_THEME=""
-
-    if [[ -f "$APPEARANCE_CONF" ]]; then
-        COLOR_SCHEME="$(conf_get "$APPEARANCE_CONF" COLOR_SCHEME "$MODE" || true)"
-        GTK_THEME="$(conf_get "$APPEARANCE_CONF" GTK_THEME "$MODE" || true)"
-        GTK_PREFER_DARK="$(conf_get "$APPEARANCE_CONF" GTK_PREFER_DARK "$MODE" || true)"
-        GTK_ICON_THEME="$(conf_get "$APPEARANCE_CONF" GTK_ICON_THEME "$MODE" || true)"
-    fi
-
-    if [[ "$MODE" == "light" ]]; then
-        COLOR_SCHEME="${COLOR_SCHEME:-prefer-light}"
-        GTK_THEME="${GTK_THEME:-Adwaita}"
-        GTK_PREFER_DARK="${GTK_PREFER_DARK:-0}"
-    else
-        COLOR_SCHEME="${COLOR_SCHEME:-prefer-dark}"
-        GTK_THEME="${GTK_THEME:-Adwaita-dark}"
-        GTK_PREFER_DARK="${GTK_PREFER_DARK:-1}"
-    fi
-}
-
-# ============================================================================
-# System Appearance
-# ============================================================================
-
-set_system_appearance() {
-
-    local MODE="$1"
-    local GTK_SETTINGS
-    local PREV_COLOR_SCHEME=""
-
-    load_appearance_profile "$MODE"
-
-    configure_qt_environment
-
-    if command -v gsettings >/dev/null 2>&1; then
-
-        PREV_COLOR_SCHEME="$(gsettings get org.gnome.desktop.interface color-scheme \
-            2>/dev/null | tr -d "'" || true)"
-
-        gsettings set org.gnome.desktop.interface color-scheme "$COLOR_SCHEME" \
-            2>/dev/null || true
-
-        if [[ -n "$GTK_THEME" ]]; then
-            gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME" \
-                2>/dev/null || true
-        fi
-
-        if [[ -n "$GTK_ICON_THEME" ]]; then
-            gsettings set org.gnome.desktop.interface icon-theme "$GTK_ICON_THEME" \
-                2>/dev/null || true
-        fi
-
-    else
-
-        echo "Warning: gsettings not installed; skipping desktop settings"
-
-    fi
-
-    for GTK_SETTINGS in \
-        "$HOME/.config/gtk-3.0/settings.ini" \
-        "$HOME/.config/gtk-4.0/settings.ini"; do
-
-        if [[ -n "$GTK_THEME" ]]; then
-            ini_set "$GTK_SETTINGS" Settings gtk-theme-name "$GTK_THEME" \
-                2>/dev/null ||
-                echo "Warning: could not update $GTK_SETTINGS" >&2
-        fi
-
-        ini_set "$GTK_SETTINGS" Settings gtk-application-prefer-dark-theme "$GTK_PREFER_DARK" \
-            2>/dev/null ||
-            echo "Warning: could not update $GTK_SETTINGS" >&2
-
-        if [[ -n "$GTK_ICON_THEME" ]]; then
-            ini_set "$GTK_SETTINGS" Settings gtk-icon-theme-name "$GTK_ICON_THEME" \
-                2>/dev/null ||
-                echo "Warning: could not update $GTK_SETTINGS" >&2
-        fi
-
-    done
-
-    if [[ -n "$GTK_THEME" ]]; then
-        xsettings_set "$XSETTINGS_CONF" "Net/ThemeName" "\"$GTK_THEME\"" \
-            2>/dev/null ||
-            echo "Warning: could not update $XSETTINGS_CONF" >&2
-    fi
-
-    if [[ -n "$GTK_ICON_THEME" ]]; then
-        xsettings_set "$XSETTINGS_CONF" "Net/IconThemeName" "\"$GTK_ICON_THEME\"" \
-            2>/dev/null ||
-            echo "Warning: could not update $XSETTINGS_CONF" >&2
-    fi
-
-    reload_xsettingsd
-
-    restart_dolphin
-
-    if pgrep -x soffice.bin >/dev/null 2>&1 &&
-        [[ "$PREV_COLOR_SCHEME" != "$COLOR_SCHEME" ]]; then
-
-        notify \
-            -t 5000 \
-            "LibreOffice" \
-            "Restart LibreOffice to apply the new appearance"
-
-    fi
-
-    echo "System appearance: ${MODE^^}"
-}
-
-# ============================================================================
-# Command Line
-# ============================================================================
-
-case "${1:-}" in
-
---appearance)
-
-    MODE="${2:-}"
-
-    if [[ "$MODE" != "light" && "$MODE" != "dark" ]]; then
-        die "Usage: $0 --appearance light|dark"
-    fi
-
-    set_system_appearance "$MODE"
-    exit 0
-    ;;
-
---apply)
-
-    if [[ ! -L "$CURRENT" ]]; then
-        die "No active theme symlink: $CURRENT"
-    fi
-
-    APPLY_THEME_PATH="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-
-    if [[ -z "$APPLY_THEME_PATH" || ! -d "$APPLY_THEME_PATH" ]]; then
-        die "Active theme is missing or broken"
-    fi
-
-    set_system_appearance "$(get_theme_appearance "$APPLY_THEME_PATH")"
-    exit 0
-    ;;
-
---status)
-
-    if [[ -L "$CURRENT" ]]; then
-        STATUS_THEME_PATH="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-    else
-        STATUS_THEME_PATH=""
-    fi
-
-    echo "Theme: ${STATUS_THEME_PATH:+$(basename "$STATUS_THEME_PATH")}"
-
-    if [[ -n "$STATUS_THEME_PATH" && -d "$STATUS_THEME_PATH" ]]; then
-        echo "Appearance: $(get_theme_appearance "$STATUS_THEME_PATH")"
-    fi
-
-    if command -v gsettings >/dev/null 2>&1; then
-        echo "GTK theme: $(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null || true)"
-        echo "Color scheme: $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null || true)"
-    fi
-
-    if pgrep -x xsettingsd >/dev/null 2>&1; then
-        echo "xsettingsd: running"
-    else
-        echo "xsettingsd: stopped"
-    fi
-
-    exit 0
-    ;;
-
-esac
-
-# ============================================================================
-# Validate Base Configuration
-# ============================================================================
-
-[[ -d "$THEMES_DIR" ]] ||
-    die "Themes directory does not exist: $THEMES_DIR"
-
-[[ -d "$ROFI_DIR" ]] ||
-    die "Rofi directory does not exist: $ROFI_DIR"
-
-[[ -x "$ROFI_LAUNCHER" ]] ||
-    die "Rofi launcher does not exist or is not executable: $ROFI_LAUNCHER"
-
-# ============================================================================
-# Current Theme
-# ============================================================================
-
-CURRENT_THEME=""
-
-if [[ -L "$CURRENT" ]]; then
-
-    CURRENT_RESOLVED="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-
-    if [[ -n "$CURRENT_RESOLVED" ]]; then
-        CURRENT_THEME="$(basename "$CURRENT_RESOLVED")"
-    fi
-
-fi
-
-# ============================================================================
-# Open Theme Launcher
-# ============================================================================
-
-SELECTED="$(
-    "$ROFI_LAUNCHER" theme
-)"
-
-# ============================================================================
-# Escape
-# ============================================================================
-
-[[ -n "$SELECTED" ]] || exit 0
-
-# ============================================================================
-# Clean Selection
-# ============================================================================
-
-SELECTED="${SELECTED//$'\r'/}"
-
-SELECTED="${SELECTED#● }"
-
-SELECTED="${SELECTED#"${SELECTED%%[![:space:]]*}"}"
-
-SELECTED="${SELECTED%"${SELECTED##*[![:space:]]}"}"
-
-# ============================================================================
-# Validate Selection
-# ============================================================================
-
-[[ -n "$SELECTED" ]] || exit 0
-
-NEXT_THEME="$SELECTED"
-NEXT_DIR="$THEMES_DIR/$NEXT_THEME"
-
-# ============================================================================
-# HARD PROTECTION
-# ============================================================================
-
-if [[ "$NEXT_THEME" == "current" ]]; then
-
-    die "'current' is the active-theme symlink and cannot be selected"
-
-fi
-
-# ============================================================================
-# Protect Against Path Traversal
-# ============================================================================
-
-if [[ "$NEXT_THEME" == "." ||
-    "$NEXT_THEME" == ".." ||
-    "$NEXT_THEME" == *"/"* ||
-    "$NEXT_THEME" == *"\\"* ]]; then
-
-    die "Invalid theme name: $NEXT_THEME"
-
-fi
-
-# ============================================================================
-# Validate Selected Theme
-# ============================================================================
-
-if [[ ! -e "$NEXT_DIR" ]]; then
-
-    die "Theme does not exist: $NEXT_DIR"
-
-fi
-
-if [[ ! -d "$NEXT_DIR" ]]; then
-
-    die "Selected theme is not a directory: $NEXT_DIR"
-
-fi
-
-if [[ -L "$NEXT_DIR" ]]; then
-
-    die "Selected theme is a symlink and cannot be used: $NEXT_DIR"
-
-fi
-
-if [[ ! -r "$NEXT_DIR" ]]; then
-
-    die "Theme directory is not readable: $NEXT_DIR"
-
-fi
-
-# ============================================================================
-# Ensure Selected Theme Is Direct Child Of Themes Directory
-# ============================================================================
-
-NEXT_RESOLVED="$(readlink -f "$NEXT_DIR" 2>/dev/null || true)"
-THEMES_RESOLVED="$(readlink -f "$THEMES_DIR" 2>/dev/null || true)"
-
-[[ -n "$NEXT_RESOLVED" ]] ||
-    die "Could not resolve selected theme: $NEXT_DIR"
-
-[[ -n "$THEMES_RESOLVED" ]] ||
-    die "Could not resolve themes directory: $THEMES_DIR"
-
-case "$NEXT_RESOLVED" in
-"$THEMES_RESOLVED"/*)
-    ;;
-*)
-    die "Selected theme resolves outside themes directory: $NEXT_RESOLVED"
-    ;;
-esac
-
-# ============================================================================
-# Same Theme
-# ============================================================================
-
-if [[ "$NEXT_THEME" == "$CURRENT_THEME" ]]; then
-    exit 0
-fi
-
-APPEARANCE="$(get_theme_appearance "$NEXT_DIR")"
-
-# ============================================================================
-# Information
-# ============================================================================
-
-echo
-echo "============================================================"
-echo " Theme Switch"
-echo "============================================================"
-echo " Old : ${CURRENT_THEME:-none}"
-echo " New : $NEXT_THEME"
-echo " Path: $NEXT_DIR"
-echo " Mode: ${APPEARANCE^^}"
-echo "============================================================"
-echo
-
-# ============================================================================
-# 1. Change Global Theme
-# ============================================================================
-
-ln -sfnT \
-    "$NEXT_DIR" \
-    "$CURRENT"
-
-# ============================================================================
-# Verify Global Theme Symlink
-# ============================================================================
-
-if [[ ! -L "$CURRENT" ]]; then
-
-    die "Failed to create current theme symlink"
-
-fi
-
-CURRENT_THEME_PATH="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-
-if [[ -z "$CURRENT_THEME_PATH" ]]; then
-
-    die "current symlink is broken after switching"
-
-fi
-
-if [[ "$CURRENT_THEME_PATH" != "$NEXT_RESOLVED" ]]; then
-
-    die "current symlink points to the wrong theme"
-
-fi
-
-# ============================================================================
-# 2. System Appearance
-# ============================================================================
-
-set_system_appearance "$APPEARANCE"
-
-# ============================================================================
-# 3. Rofi Palette
-# ============================================================================
-
-ROFI_PALETTE="$CURRENT/rofi.rasi"
-
-if [[ -f "$ROFI_PALETTE" ]]; then
-
-    ln -sfnT \
-        "$ROFI_PALETTE" \
-        "$ROFI_DIR/rofi.rasi"
-
-else
-
-    echo "Warning: Rofi palette not found:"
-    echo "  $ROFI_PALETTE"
-
-fi
-
-# ============================================================================
-# 4. CAVA
-# ============================================================================
-
-CAVA_CONFIG="$CURRENT/cava.conf"
-
-if [[ -f "$CAVA_CONFIG" ]]; then
-
-    mkdir -p "$CAVA_DIR"
-
-    ln -sfnT \
-        "$CAVA_CONFIG" \
-        "$CAVA_DIR/config"
-
-    while read -r PID; do
-
-        [[ -n "$PID" ]] || continue
-
-        kill -USR2 "$PID" 2>/dev/null || true
-
-    done < <(pgrep -x cava || true)
-
-fi
-
-# ============================================================================
-# 5. Yazi
-# ============================================================================
-
-YAZI_CONFIG="$CURRENT/yazi.toml"
-YAZI_THEME="$CURRENT/theme.toml"
-
-mkdir -p "$YAZI_DIR"
-
-# --------------------------------------------------------------------------
-# yazi.toml
-# --------------------------------------------------------------------------
-
-if [[ -f "$YAZI_CONFIG" ]]; then
-
-    ln -sfnT \
-        "$YAZI_CONFIG" \
-        "$YAZI_DIR/yazi.toml"
-
-fi
-
-# --------------------------------------------------------------------------
-# theme.toml
-# --------------------------------------------------------------------------
-
-if [[ -f "$YAZI_THEME" ]]; then
-
-    ln -sfnT \
-        "$YAZI_THEME" \
-        "$YAZI_DIR/theme.toml"
-
-fi
-
-# --------------------------------------------------------------------------
-# Live Yazi Theme Reload
-# --------------------------------------------------------------------------
-
-if command -v ya >/dev/null 2>&1 &&
-    pgrep -x yazi >/dev/null 2>&1 &&
-    [[ -f "$YAZI_THEME" ]]; then
-
-    if ! ya emit-to 0 app:theme >/dev/null 2>&1; then
-        echo "Warning: failed to hot-reload Yazi theme" >&2
-    fi
-
-fi
-
-# ============================================================================
-# 6. Wallpaper
-# ============================================================================
-
-WALLPAPER_DIR="$CURRENT/wallpapers"
-DEFAULT_FILE="$WALLPAPER_DIR/default"
-
-if [[ -f "$DEFAULT_FILE" ]]; then
-
-    DEFAULT_NAME="$(<"$DEFAULT_FILE")"
-
-    DEFAULT_NAME="${DEFAULT_NAME//$'\r'/}"
-
-    DEFAULT_NAME="${DEFAULT_NAME#"${DEFAULT_NAME%%[![:space:]]*}"}"
-
-    DEFAULT_NAME="${DEFAULT_NAME%"${DEFAULT_NAME##*[![:space:]]}"}"
-
-    DEFAULT_WALL="$WALLPAPER_DIR/$DEFAULT_NAME"
-
-    if [[ -f "$DEFAULT_WALL" ]]; then
-
-        feh \
-            --no-fehbg \
-            --bg-fill \
-            "$DEFAULT_WALL"
-
-    else
-
-        echo "Warning: wallpaper does not exist:"
-        echo "  $DEFAULT_WALL"
-
-    fi
-
-fi
-
-# ============================================================================
-# 7. Wallpaper State
-# ============================================================================
-
-WALL_STATE="$CACHE_DIR/theme_wall_index"
-
-mkdir -p "$CACHE_DIR"
-
-{
-    echo "$CURRENT_THEME_PATH"
-    echo "0"
-} >"$WALL_STATE"
-
-# ============================================================================
-# 8. Dunst
-# ============================================================================
-
-if command -v dunstctl >/dev/null 2>&1; then
-
-    dunstctl reload \
-        >/dev/null 2>&1 || true
-
-fi
-
-# ============================================================================
-# 9. Polybar
-# ============================================================================
-
-if command -v polybar-msg >/dev/null 2>&1; then
-
-    polybar-msg cmd restart \
-        >/dev/null 2>&1 || true
-
-fi
-
-# ============================================================================
-# 10. i3
-# ============================================================================
-
-if command -v i3-msg >/dev/null 2>&1; then
-
-    i3-msg reload \
-        >/dev/null 2>&1 || true
-
-fi
-
-# ============================================================================
-# 11. Kitty
-# ============================================================================
-
-if command -v kitten >/dev/null 2>&1 &&
-    [[ -f "$CURRENT/kitty.conf" ]]; then
-
-    mapfile -t KITTY_SOCKETS < <(
-        find /tmp \
-            -maxdepth 1 \
-            -type s \
-            -name 'kitty-theme.sock-*' \
-            2>/dev/null || true
+#!/usr/bin/env python3
+"""Central theme manager for THEME + VARIANT + TRANSPARENCY.
+
+This is the production entry point. It keeps one state file, renders the
+runtime colour files with theme-engine, updates the theme identity symlink,
+applies system appearance, and asks running applications to reload.
+
+Picom is intentionally never started, stopped or restarted here. Theme surfaces
+express transparency through their own opacity/alpha. A small watcher applies
+_NET_WM_WINDOW_OPACITY to other normal windows only while transparency is ON,
+while Picom keeps its global opacity at 1.0.
+"""
+
+from __future__ import annotations
+
+import configparser
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+THEMES = HOME / ".config" / "themes"
+RUNTIME = THEMES / "runtime"
+CURRENT = THEMES / "current"
+STATE_FILE = THEMES / "state.json"
+APPEARANCE_CONF = THEMES / "appearance.conf"
+ENGINE = THEMES / "scripts" / "theme-engine"
+MENU = HOME / ".config" / "rofi" / "theme-menu"
+ROFI_DIR = HOME / ".config" / "rofi"
+ROFI_LINK = ROFI_DIR / "rofi.rasi"
+ALACRITTY_CONF = HOME / ".config" / "alacritty" / "alacritty.toml"
+CAVA_LINK = HOME / ".config" / "cava" / "config"
+WALL_SCRIPT = HOME / ".config" / "i3" / "scripts" / "wall_toggle.sh"
+TRANSPARENCY_WATCH = HOME / ".config" / "i3" / "scripts" / "transparency-watch"
+XSETTINGS_CONF = HOME / ".config" / "xsettingsd" / "xsettingsd.conf"
+
+
+def notify(title: str, message: str, urgency: str = "normal") -> None:
+    if shutil.which("notify-send"):
+        subprocess.run(
+            ["notify-send", "-u", urgency, "-t", "2500", title, message],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def die(message: str) -> None:
+    notify("Theme Error", message, "critical")
+    print(f"Theme Error: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def run_engine(*args: str) -> str:
+    result = subprocess.run(
+        [str(ENGINE), *args],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        die(result.stderr.strip() or result.stdout.strip() or "theme-engine failed")
+    return result.stdout
+
+
+def current_state() -> dict:
+    if STATE_FILE.exists():
+        return json.loads(STATE_FILE.read_text())
+    run_engine("render")
+    return json.loads(STATE_FILE.read_text())
+
+
+def available_themes() -> list[str]:
+    return sorted(path.stem for path in (THEMES / "palettes").glob("*.json"))
+
+
+def update_current_symlink(theme: str) -> None:
+    target = THEMES / theme
+    if not target.is_dir() or target.is_symlink():
+        die(f"invalid theme directory: {target}")
+    resolved_target = target.resolve()
+    resolved_themes = THEMES.resolve()
+    if resolved_themes not in resolved_target.parents:
+        die(f"theme escapes themes directory: {resolved_target}")
+    if CURRENT.is_symlink() and CURRENT.resolve() == resolved_target:
+        return
+    if CURRENT.exists() or CURRENT.is_symlink():
+        CURRENT.unlink()
+    CURRENT.symlink_to(target)
+
+
+def update_rofi_link() -> None:
+    ROFI_LINK.parent.mkdir(parents=True, exist_ok=True)
+    if ROFI_LINK.is_symlink() or ROFI_LINK.exists():
+        ROFI_LINK.unlink()
+    ROFI_LINK.symlink_to(RUNTIME / "rofi.rasi")
+
+
+def update_cava_link() -> None:
+    CAVA_LINK.parent.mkdir(parents=True, exist_ok=True)
+    if CAVA_LINK.is_symlink() or CAVA_LINK.exists():
+        CAVA_LINK.unlink()
+    CAVA_LINK.symlink_to(RUNTIME / "cava.conf")
+
+
+# ---------------------------------------------------------------------------
+# System appearance (GTK / freedesktop)
+# ---------------------------------------------------------------------------
+
+def conf_get(path: Path, key: str, section: str = "") -> str:
+    if not path.exists():
+        return ""
+    current = ""
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = line[1:-1].strip()
+            continue
+        if section and current != section:
+            continue
+        if "=" not in line:
+            continue
+        left, right = line.split("=", 1)
+        if left.strip() == key:
+            return right.strip().strip('"').strip("'")
+    return ""
+
+
+def ini_set(path: Path, section: str, key: str, value: str) -> None:
+    parser = configparser.ConfigParser()
+    parser.optionxform = str  # type: ignore[assignment]
+    if path.exists():
+        try:
+            parser.read(path)
+        except configparser.Error:
+            parser = configparser.ConfigParser()
+            parser.optionxform = str  # type: ignore[assignment]
+    if not parser.has_section(section):
+        parser.add_section(section)
+    parser.set(section, key, value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as handle:
+        parser.write(handle)
+
+
+def xsettings_set(key: str, value: str) -> None:
+    if not XSETTINGS_CONF.exists():
+        return
+    lines = XSETTINGS_CONF.read_text().splitlines()
+    found = False
+    out = []
+    for line in lines:
+        if line.split(maxsplit=1)[0:1] == [key]:
+            out.append(f"{key} {value}")
+            found = True
+        else:
+            out.append(line)
+    if not found:
+        out.append(f"{key} {value}")
+    XSETTINGS_CONF.write_text("\n".join(out) + "\n")
+
+
+def configure_qt_environment() -> None:
+    qt_theme = os.environ.get("QT_QPA_PLATFORMTHEME") or "xdgdesktopportal"
+    sal_plugin = os.environ.get("SAL_USE_VCLPLUGIN") or "qt6"
+    os.environ.setdefault("QT_QPA_PLATFORMTHEME", qt_theme)
+    os.environ.setdefault("SAL_USE_VCLPLUGIN", sal_plugin)
+    if shutil.which("dbus-update-activation-environment"):
+        subprocess.run(
+            [
+                "dbus-update-activation-environment",
+                "--systemd",
+                f"QT_QPA_PLATFORMTHEME={qt_theme}",
+                f"SAL_USE_VCLPLUGIN={sal_plugin}",
+            ],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def restart_dolphin() -> None:
+    if not shutil.which("pgrep"):
+        return
+    if subprocess.run(["pgrep", "-x", "dolphin"], capture_output=True).returncode != 0:
+        return
+    if shutil.which("kquitapp6"):
+        subprocess.run(["kquitapp6", "dolphin"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.run(["pkill", "-x", "dolphin"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(20):
+        if subprocess.run(["pgrep", "-x", "dolphin"], capture_output=True).returncode != 0:
+            break
+        time.sleep(0.1)
+    if shutil.which("pgrep") and subprocess.run(["pgrep", "-x", "dolphin"], capture_output=True).returncode == 0:
+        subprocess.run(["pkill", "-9", "-x", "dolphin"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.2)
+    subprocess.Popen(
+        ["setsid", "dolphin"],
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
     )
 
-    for KITTY_SOCKET in "${KITTY_SOCKETS[@]}"; do
 
-        kitten @ \
-            --to "unix:$KITTY_SOCKET" \
-            set-colors \
-            --all \
-            --configured \
-            "$CURRENT/kitty.conf" \
-            >/dev/null 2>&1 || true
+def set_system_appearance(variant: str) -> None:
+    configure_qt_environment()
+    color_scheme = conf_get(APPEARANCE_CONF, "COLOR_SCHEME", variant)
+    gtk_theme = conf_get(APPEARANCE_CONF, "GTK_THEME", variant)
+    prefer_dark = conf_get(APPEARANCE_CONF, "GTK_PREFER_DARK", variant)
+    icon_theme = conf_get(APPEARANCE_CONF, "GTK_ICON_THEME", variant)
 
-    done
+    if variant == "light":
+        color_scheme = color_scheme or "prefer-light"
+        gtk_theme = gtk_theme or "Adwaita"
+        prefer_dark = prefer_dark or "0"
+    else:
+        color_scheme = color_scheme or "prefer-dark"
+        gtk_theme = gtk_theme or "Adwaita-dark"
+        prefer_dark = prefer_dark or "1"
 
-fi
+    if shutil.which("gsettings"):
+        for key, value in (
+            ("color-scheme", color_scheme),
+            ("gtk-theme", gtk_theme),
+            ("icon-theme", icon_theme),
+        ):
+            if value:
+                subprocess.run(
+                    ["gsettings", "set", "org.gnome.desktop.interface", key, value],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
 
-# ============================================================================
-# 12. Alacritty
-# ============================================================================
+    for settings in (HOME / ".config/gtk-3.0/settings.ini", HOME / ".config/gtk-4.0/settings.ini"):
+        if not settings.exists():
+            continue
+        try:
+            if gtk_theme:
+                ini_set(settings, "Settings", "gtk-theme-name", gtk_theme)
+            ini_set(settings, "Settings", "gtk-application-prefer-dark-theme", prefer_dark)
+            if icon_theme:
+                ini_set(settings, "Settings", "gtk-icon-theme-name", icon_theme)
+        except OSError as exc:
+            print(f"Warning: could not update {settings}: {exc}", file=sys.stderr)
 
-ALACRITTY_CONF="$HOME/.config/alacritty/alacritty.toml"
+    if XSETTINGS_CONF.exists():
+        try:
+            if gtk_theme:
+                xsettings_set("Net/ThemeName", f'"{gtk_theme}"')
+            if icon_theme:
+                xsettings_set("Net/IconThemeName", f'"{icon_theme}"')
+        except OSError as exc:
+            print(f"Warning: could not update {XSETTINGS_CONF}: {exc}", file=sys.stderr)
 
-if pgrep -x alacritty >/dev/null 2>&1 &&
-    [[ -f "$ALACRITTY_CONF" ]]; then
+    if shutil.which("xsettingsd"):
+        if subprocess.run(["pgrep", "-x", "xsettingsd"], capture_output=True).returncode == 0:
+            subprocess.run(["pkill", "-HUP", "-x", "xsettingsd"], check=False)
+        elif os.environ.get("DISPLAY"):
+            subprocess.Popen(
+                ["setsid", "xsettingsd", "--config", str(XSETTINGS_CONF)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
 
-    # Alacritty imports the theme from the current symlink, but its live
-    # reload watcher only reacts to the main config file changing.
-    touch "$ALACRITTY_CONF" 2>/dev/null || true
+    restart_dolphin()
 
-fi
 
-# ============================================================================
-# 13. Current Theme Marker
-# ============================================================================
+# ---------------------------------------------------------------------------
+# Application reload
+# ---------------------------------------------------------------------------
 
-printf '%s\n' "$NEXT_THEME" \
-    >"$CACHE_DIR/current-theme"
+def reload_kitty() -> None:
+    if not shutil.which("kitten") or not (RUNTIME / "kitty.conf").exists():
+        return
+    live = Path("/tmp/theme-engine-kitty-colors.conf")
+    live.write_text(
+        "\n".join(
+            line for line in (RUNTIME / "kitty.conf").read_text().splitlines()
+            if not line.startswith("background_opacity")
+        ) + "\n"
+    )
+    sockets = sorted(Path("/tmp").glob("kitty-theme.sock*"))
+    for sock in sockets:
+        subprocess.run(
+            ["kitten", "@", "--to", f"unix:{sock}", "set-colors", "--all", "--configured", str(live)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    if shutil.which("pgrep") and subprocess.run(["pgrep", "-x", "kitty"], capture_output=True).returncode == 0:
+        opacity = "0.82" if current_state()["transparency"] else "1.0"
+        for sock in sockets:
+            subprocess.run(
+                ["kitten", "@", "--to", f"unix:{sock}", "set-background-opacity", "--all", opacity],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
-# ============================================================================
-# 14. Success Notification
-# ============================================================================
 
-notify \
-    -t 2000 \
-    "Theme Changed" \
-    "Now using $NEXT_THEME"
+def reload_apps() -> None:
+    if shutil.which("dunstctl"):
+        subprocess.run(["dunstctl", "reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-echo
-echo "============================================================"
-echo " Theme switched successfully"
-echo "============================================================"
-echo "  ${CURRENT_THEME:-none} → $NEXT_THEME"
-echo "  System: ${APPEARANCE^^}"
-echo "============================================================"
-echo
+    if shutil.which("polybar-msg"):
+        subprocess.run(["polybar-msg", "cmd", "restart"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    if shutil.which("i3-msg"):
+        subprocess.run(["i3-msg", "reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    if shutil.which("ya") and shutil.which("pgrep"):
+        if subprocess.run(["pgrep", "-x", "yazi"], capture_output=True).returncode == 0:
+            subprocess.run(
+                ["ya", "emit-to", "0", "app:theme"],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+    if shutil.which("pgrep"):
+        cava = subprocess.run(["pgrep", "-x", "cava"], capture_output=True, text=True)
+        for pid in cava.stdout.split():
+            try:
+                os.kill(int(pid), signal.SIGUSR2)
+            except (ProcessLookupError, ValueError):
+                pass
+        alacritty = subprocess.run(["pgrep", "-x", "alacritty"], capture_output=True)
+        if alacritty.returncode == 0 and ALACRITTY_CONF.exists():
+            try:
+                ALACRITTY_CONF.touch()
+            except OSError:
+                pass
+
+    reload_kitty()
+
+    if TRANSPARENCY_WATCH.exists():
+        subprocess.run(
+            [str(TRANSPARENCY_WATCH), "--apply"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Apply
+# ---------------------------------------------------------------------------
+
+def apply_state(previous_theme: str | None = None) -> dict:
+    state = current_state()
+    update_current_symlink(state["theme"])
+    update_rofi_link()
+    update_cava_link()
+    set_system_appearance(state["variant"])
+
+    if previous_theme and previous_theme != state["theme"] and WALL_SCRIPT.exists():
+        subprocess.run([str(WALL_SCRIPT), "default"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    reload_apps()
+    return state
+
+
+def describe(state: dict) -> str:
+    return f"{state['theme']} / {state['variant']} / transparency {'ON' if state['transparency'] else 'OFF'}"
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+USAGE = """Usage:
+  theme-switch <theme> [dark|light]
+  theme-switch --transparency on|off|toggle
+  theme-switch --variant dark|light|toggle
+  theme-switch --status
+  theme-switch --list
+  theme-switch --preview [theme] [dark|light]
+  theme-switch --reset
+  theme-switch --apply
+  theme-switch --test
+  theme-switch --menu
+"""
+
+
+def parse_args(argv: list[str]) -> dict:
+    parsed = {
+        "theme": None,
+        "variant": None,
+        "transparency": None,
+        "action": None,
+    }
+    positional: list[str] = []
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--transparency":
+            index += 1
+            if index >= len(argv):
+                die("--transparency needs on, off or toggle")
+            parsed["transparency"] = argv[index]
+        elif arg.startswith("--transparency="):
+            parsed["transparency"] = arg.split("=", 1)[1]
+        elif arg == "--variant":
+            index += 1
+            if index >= len(argv):
+                die("--variant needs dark, light or toggle")
+            parsed["variant"] = argv[index]
+        elif arg.startswith("--variant="):
+            parsed["variant"] = arg.split("=", 1)[1]
+        elif arg in ("--status", "--list", "--preview", "--reset", "--apply", "--test", "--menu"):
+            parsed["action"] = arg[2:]
+        elif arg in ("-h", "--help"):
+            parsed["action"] = "help"
+        elif arg.startswith("-"):
+            die(f"unknown option: {arg}")
+        else:
+            positional.append(arg)
+        index += 1
+
+    if len(positional) > 2:
+        die("too many positional arguments")
+    if positional:
+        parsed["theme"] = positional[0]
+    if len(positional) == 2:
+        parsed["variant"] = positional[1]
+    return parsed
+
+
+def main() -> None:
+    argv = sys.argv[1:]
+    parsed = parse_args(argv)
+
+    if parsed["action"] == "help":
+        print(USAGE)
+        return
+
+    if parsed["action"] == "menu" or (not argv):
+        if not MENU.exists():
+            die(f"theme menu not found: {MENU}")
+        raise SystemExit(subprocess.run([str(MENU)]).returncode)
+
+    if parsed["action"] == "status":
+        print(run_engine("status"), end="")
+        return
+
+    if parsed["action"] == "list":
+        themes = available_themes()
+        state = current_state()
+        for theme in themes:
+            marker = "*" if theme == state["theme"] else " "
+            print(f"{marker} {theme}")
+        print(f"\nactive: {describe(state)}")
+        return
+
+    if parsed["action"] == "preview":
+        args = ["preview"]
+        if parsed["theme"]:
+            args += ["--theme", parsed["theme"]]
+        if parsed["variant"]:
+            args += ["--variant", parsed["variant"]]
+        if parsed["transparency"]:
+            args += ["--transparency", parsed["transparency"]]
+        print(run_engine(*args), end="")
+        return
+
+    if parsed["action"] == "test":
+        print(run_engine("test"), end="")
+        return
+
+    if parsed["action"] == "reset":
+        previous = current_state()
+        print(run_engine("reset"), end="")
+        state = apply_state(previous["theme"])
+        notify("Theme Reset", describe(state))
+        print(describe(state))
+        return
+
+    if parsed["action"] == "apply":
+        state = apply_state()
+        print(f"applied {describe(state)}")
+        return
+
+    if parsed["theme"] is None and parsed["variant"] is None and parsed["transparency"] is None:
+        print(USAGE)
+        return
+
+    previous = current_state()
+
+    if parsed["theme"] is not None:
+        if parsed["theme"] not in available_themes():
+            die(f"unknown theme: {parsed['theme']}")
+
+    variant = parsed["variant"]
+    if variant == "toggle":
+        variant = "light" if previous["variant"] == "dark" else "dark"
+    if variant is not None and variant not in ("dark", "light"):
+        die("variant must be dark, light or toggle")
+
+    set_args = ["set"]
+    if parsed["theme"] is not None:
+        set_args += ["--theme", parsed["theme"]]
+    if variant is not None:
+        set_args += ["--variant", variant]
+    if parsed["transparency"] is not None:
+        if parsed["transparency"] not in ("on", "off", "toggle", "true", "false", "1", "0", "yes", "no"):
+            die("transparency must be on, off or toggle")
+        set_args += ["--transparency", parsed["transparency"]]
+
+    run_engine(*set_args)
+    state = apply_state(previous["theme"])
+    notify("Theme Changed", describe(state))
+    print(f"theme        : {state['theme']}")
+    print(f"variant      : {state['variant']}")
+    print(f"transparency : {'ON' if state['transparency'] else 'OFF'}")
+    print(f"runtime      : {RUNTIME}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        raise SystemExit(130)

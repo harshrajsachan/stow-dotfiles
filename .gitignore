@@ -5,3 +5,5 @@ node_modules/
 __pychache__/
 *.pyc
 .DS_Store
+themes/.config/themes/runtime/
+themes/.config/themes/state.json

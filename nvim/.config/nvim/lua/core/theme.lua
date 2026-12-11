@@ -1,7 +1,8 @@
 local M = {}
 
 local themes_dir = vim.fn.expand '~/.config/themes'
-local current_link = themes_dir .. '/current'
+local runtime_dir = themes_dir .. '/runtime'
+local current_link = runtime_dir
 
 local loaded_theme = nil
 
@@ -34,14 +35,6 @@ function M.reload()
   local current_dir = get_current_theme()
 
   if not current_dir then
-    return
-  end
-
-  ---------------------------------------------------------
-  -- Don't reload if theme hasn't changed
-  ---------------------------------------------------------
-
-  if current_dir == loaded_theme then
     return
   end
 
@@ -126,11 +119,13 @@ local function schedule_reload()
 end
 
 -----------------------------------------------------------
--- Watch themes directory
+-- Watch rendered runtime directory
 -----------------------------------------------------------
 
+vim.fn.mkdir(runtime_dir, 'p')
+
 watcher:start(
-  themes_dir,
+  runtime_dir,
   {},
   vim.schedule_wrap(function()
     schedule_reload()

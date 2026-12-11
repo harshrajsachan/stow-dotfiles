@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Authoritative theme palettes for the production theme system.
+
+These are intentionally hand-curated rather than derived by inverting a dark
+palette.  Dark variants use the theme's real background/accent identity; light
+variants use upstream light palettes where they exist (Catppuccin Latte,
+Gruvbox Light, Everforest Light, PaperColor) and coherent light companions
+where the theme has no official light variant.
+
+Run: ~/.config/themes/scripts/build-palettes
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+THEMES = Path.home() / ".config" / "themes"
+OUT = THEMES / "palettes"
+
+ANSI = [f"color{i}" for i in range(16)]
+
+
+def variant(
+    *,
+    is_dark: bool,
+    background: str,
+    foreground: str,
+    cursor: str,
+    cursor_text_color: str,
+    selection_background: str,
+    selection_foreground: str,
+    accent: str,
+    accent_alt: str,
+    accent_soft: str,
+    urgent: str,
+    colors: list[str],
+) -> dict:
+    if len(colors) != 16:
+        raise ValueError(f"expected 16 ANSI colours, got {len(colors)}")
+    return {
+        "is_dark": is_dark,
+        "background": background,
+        "foreground": foreground,
+        "cursor": cursor,
+        "cursor_text_color": cursor_text_color,
+        "selection_background": selection_background,
+        "selection_foreground": selection_foreground,
+        "accent": accent,
+        "accent_alt": accent_alt,
+        "accent_soft": accent_soft,
+        "urgent": urgent,
+        "colors": dict(zip(ANSI, colors)),
+    }
+
+
+PALETTES = {
+    "catppuccin": {
+        "source_variant": "dark",
+        "source_file": "upstream Catppuccin Mocha / Latte",
+        "dark": variant(
+            is_dark=True,
+            background="#1E1E2E",
+            foreground="#CDD6F4",
+            cursor="#CDD6F4",
+            cursor_text_color="#1E1E2E",
+            selection_background="#CBA6F7",
+            selection_foreground="#1E1E2E",
+            accent="#CBA6F7",
+            accent_alt="#F5C2E7",
+            accent_soft="#B4BEFE",
+            urgent="#F38BA8",
+            colors=[
+                "#313244", "#F38BA8", "#A6E3A1", "#F9E2AF",
+                "#89B4FA", "#CBA6F7", "#94E2D5", "#BAC2DE",
+                "#45475A", "#EBA0AC", "#A6E3A1", "#F9E2AF",
+                "#89B4FA", "#CBA6F7", "#94E2D5", "#CDD6F4",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#EFF1F5",
+            foreground="#4C4F69",
+            cursor="#DC8A78",
+            cursor_text_color="#EFF1F5",
+            selection_background="#8839EF",
+            selection_foreground="#EFF1F5",
+            accent="#8839EF",
+            accent_alt="#EA76CB",
+            accent_soft="#7287FD",
+            urgent="#D20F39",
+            colors=[
+                "#5C5F77", "#D20F39", "#40A02B", "#DF8E1D",
+                "#1E66F5", "#EA76CB", "#179299", "#ACB0BE",
+                "#6C6F85", "#D20F39", "#40A02B", "#DF8E1D",
+                "#1E66F5", "#EA76CB", "#179299", "#BCC0CC",
+            ],
+        ),
+    },
+    "gruvbox": {
+        "source_variant": "dark",
+        "source_file": "upstream Gruvbox Dark / Light",
+        "dark": variant(
+            is_dark=True,
+            background="#282828",
+            foreground="#EBDBB2",
+            cursor="#EBDBB2",
+            cursor_text_color="#282828",
+            selection_background="#D79921",
+            selection_foreground="#282828",
+            accent="#D79921",
+            accent_alt="#FABD2F",
+            accent_soft="#A89984",
+            urgent="#CC241D",
+            colors=[
+                "#282828", "#CC241D", "#98971A", "#D79921",
+                "#458588", "#B16286", "#689D6A", "#A89984",
+                "#928374", "#FB4934", "#B8BB26", "#FABD2F",
+                "#83A598", "#D3869B", "#8EC07C", "#EBDBB2",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#FBF1C7",
+            foreground="#3C3836",
+            cursor="#3C3836",
+            cursor_text_color="#FBF1C7",
+            selection_background="#3C3836",
+            selection_foreground="#FBF1C7",
+            accent="#B57614",
+            accent_alt="#D79921",
+            accent_soft="#7C6F64",
+            urgent="#CC241D",
+            colors=[
+                "#FBF1C7", "#CC241D", "#98971A", "#D79921",
+                "#458588", "#B16286", "#689D6A", "#7C6F64",
+                "#928374", "#9D0006", "#79740E", "#B57614",
+                "#076678", "#8F3F71", "#427B58", "#3C3836",
+            ],
+        ),
+    },
+    "everforest": {
+        "source_variant": "dark",
+        "source_file": "upstream Everforest Dark / Light Medium",
+        "dark": variant(
+            is_dark=True,
+            background="#2D353B",
+            foreground="#D3C6AA",
+            cursor="#D3C6AA",
+            cursor_text_color="#2D353B",
+            selection_background="#A7C080",
+            selection_foreground="#2D353B",
+            accent="#A7C080",
+            accent_alt="#DBBC7F",
+            accent_soft="#83C092",
+            urgent="#E67E80",
+            colors=[
+                "#475258", "#E67E80", "#A7C080", "#DBBC7F",
+                "#7FBBB3", "#D699B6", "#83C092", "#D3C6AA",
+                "#475258", "#E67E80", "#A7C080", "#DBBC7F",
+                "#7FBBB3", "#D699B6", "#83C092", "#D3C6AA",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#FDF6E3",
+            foreground="#5C6A72",
+            cursor="#5C6A72",
+            cursor_text_color="#F4F0D9",
+            selection_background="#EAEDC8",
+            selection_foreground="#5C6A72",
+            accent="#8DA101",
+            accent_alt="#DFA000",
+            accent_soft="#35A77C",
+            urgent="#F85552",
+            colors=[
+                "#708089", "#F85552", "#8DA101", "#DFA000",
+                "#3A94C5", "#DF69BA", "#35A77C", "#939F91",
+                "#829181", "#E66868", "#93B259", "#DFA000",
+                "#3A94C5", "#DF69BA", "#35A77C", "#A6B0A0",
+            ],
+        ),
+    },
+    "nord": {
+        "source_variant": "dark",
+        "source_file": "upstream Nord + coherent Nord Light",
+        "dark": variant(
+            is_dark=True,
+            background="#2E3440",
+            foreground="#D8DEE9",
+            cursor="#D8DEE9",
+            cursor_text_color="#2E3440",
+            selection_background="#88C0D0",
+            selection_foreground="#2E3440",
+            accent="#88C0D0",
+            accent_alt="#81A1C1",
+            accent_soft="#5E81AC",
+            urgent="#BF616A",
+            colors=[
+                "#3B4252", "#BF616A", "#A3BE8C", "#EBCB8B",
+                "#5E81AC", "#B48EAD", "#8FBCBB", "#D8DEE9",
+                "#4C566A", "#D08770", "#A3BE8C", "#EBCB8B",
+                "#81A1C1", "#B48EAD", "#8FBCBB", "#ECEFF4",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#E5E9F0",
+            foreground="#2E3440",
+            cursor="#2E3440",
+            cursor_text_color="#E5E9F0",
+            selection_background="#46658F",
+            selection_foreground="#ECEFF4",
+            accent="#5E81AC",
+            accent_alt="#4C6F9C",
+            accent_soft="#4F8F8B",
+            urgent="#B84A5A",
+            colors=[
+                "#3B4252", "#B84A5A", "#6E8F5E", "#B0842F",
+                "#4C6F9C", "#8F5F86", "#4F8F8B", "#4C566A",
+                "#4C566A", "#A83D4B", "#7A9B68", "#C1963C",
+                "#5E81AC", "#A06A98", "#5FA39D", "#2E3440",
+            ],
+        ),
+    },
+    "papercolor": {
+        "source_variant": "light",
+        "source_file": "existing PaperColor Light + PaperColor Dark companion",
+        "dark": variant(
+            is_dark=True,
+            background="#171717",
+            foreground="#E1E1DF",
+            cursor="#E1E1DF",
+            cursor_text_color="#171717",
+            selection_background="#E4C57A",
+            selection_foreground="#171717",
+            accent="#8FA4BE",
+            accent_alt="#E4C57A",
+            accent_soft="#B8B1A6",
+            urgent="#CC6F6F",
+            colors=[
+                "#292724", "#CC6F6F", "#A7BFA3", "#E4C57A",
+                "#8FA4BE", "#7A596F", "#9ABAB7", "#B8B1A6",
+                "#5C5954", "#BD4949", "#668A60", "#CBAE5E",
+                "#7089A8", "#966F89", "#7DA5A0", "#292724",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#FFFFFF",
+            foreground="#292724",
+            cursor="#292724",
+            cursor_text_color="#FFFFFF",
+            selection_background="#D8D0C2",
+            selection_foreground="#292724",
+            accent="#4A6280",
+            accent_alt="#9A761F",
+            accent_soft="#B8B1A6",
+            urgent="#A33A3A",
+            colors=[
+                "#292724", "#A33A3A", "#4F6B4A", "#9A761F",
+                "#4A6280", "#7A596F", "#4F7470", "#B8B1A6",
+                "#5C5954", "#C05252", "#668A60", "#B4933A",
+                "#617D9F", "#966F89", "#64918B", "#292724",
+            ],
+        ),
+    },
+    "berserk": {
+        "source_variant": "dark",
+        "source_file": "existing Berserk monochrome + coherent light",
+        "dark": variant(
+            is_dark=True,
+            background="#000000",
+            foreground="#E8E8E8",
+            cursor="#FFFFFF",
+            cursor_text_color="#000000",
+            selection_background="#FFFFFF",
+            selection_foreground="#000000",
+            accent="#FFFFFF",
+            accent_alt="#C0C0C0",
+            accent_soft="#909090",
+            urgent="#A33A3A",
+            colors=[
+                "#000000", "#A0A0A0", "#C0C0C0", "#D0D0D0",
+                "#B0B0B0", "#D8D8D8", "#E0E0E0", "#FFFFFF",
+                "#555555", "#C0C0C0", "#FFFFFF", "#F0F0F0",
+                "#D9D9D9", "#FFFFFF", "#FFFFFF", "#FFFFFF",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#F0EFEC",
+            foreground="#111111",
+            cursor="#111111",
+            cursor_text_color="#F0EFEC",
+            selection_background="#111111",
+            selection_foreground="#F0EFEC",
+            accent="#111111",
+            accent_alt="#3A3A3A",
+            accent_soft="#6A6A6A",
+            urgent="#7F1111",
+            colors=[
+                "#111111", "#4A4A4A", "#3A3A3A", "#5A5A5A",
+                "#2E2E2E", "#666666", "#7A7A7A", "#8A8A8A",
+                "#6A6A6A", "#555555", "#333333", "#6E6E6E",
+                "#444444", "#777777", "#5F5F5F", "#1A1A1A",
+            ],
+        ),
+    },
+    "sakura": {
+        "source_variant": "dark",
+        "source_file": "Sakura Night identity + coherent blossom light",
+        "dark": variant(
+            is_dark=True,
+            background="#0D1A2E",
+            foreground="#F8D7E3",
+            cursor="#FDF1B2",
+            cursor_text_color="#0D1A2E",
+            selection_background="#EA4865",
+            selection_foreground="#0D1A2E",
+            accent="#EA4865",
+            accent_alt="#39A6B8",
+            accent_soft="#DEBF7C",
+            urgent="#BD4667",
+            colors=[
+                "#1A2638", "#BD4667", "#27859A", "#DEBF7C",
+                "#4D6F82", "#731C47", "#F99C8F", "#D6D2C8",
+                "#4D6F82", "#EA4865", "#39A6B8", "#FDF1B2",
+                "#6B8FA3", "#A94B70", "#FFB0A3", "#FDF1B2",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#F7E9EE",
+            foreground="#3A1F2B",
+            cursor="#A82E50",
+            cursor_text_color="#F7E9EE",
+            selection_background="#D98AA6",
+            selection_foreground="#1A0F14",
+            accent="#A82E50",
+            accent_alt="#D98AA6",
+            accent_soft="#27859A",
+            urgent="#A82E50",
+            colors=[
+                "#3A1F2B", "#A82E50", "#1F6F7F", "#9A6B1F",
+                "#35566B", "#6B1C41", "#B85A4E", "#6B4A56",
+                "#7A5A66", "#C23A5A", "#2A8595", "#B58329",
+                "#466A82", "#8A305B", "#D06A5B", "#3A1F2B",
+            ],
+        ),
+    },
+    "twilight": {
+        "source_variant": "dark",
+        "source_file": "Twilight teal/peach identity + coherent parchment light",
+        "dark": variant(
+            is_dark=True,
+            background="#080D0D",
+            foreground="#FFF1DE",
+            cursor="#F7C393",
+            cursor_text_color="#080D0D",
+            selection_background="#047D6B",
+            selection_foreground="#FFF1DE",
+            accent="#047D6B",
+            accent_alt="#F7C393",
+            accent_soft="#4DADA0",
+            urgent="#ED300D",
+            colors=[
+                "#1D0516", "#ED300D", "#8F957D", "#F7C393",
+                "#047D6B", "#8A4668", "#4DADA0", "#D8D5C9",
+                "#514442", "#FF5133", "#B4B99A", "#FFD5AA",
+                "#159985", "#B66B8B", "#70C8B8", "#FFF1DE",
+            ],
+        ),
+        "light": variant(
+            is_dark=False,
+            background="#F4EAD9",
+            foreground="#2B2620",
+            cursor="#047D6B",
+            cursor_text_color="#F4EAD9",
+            selection_background="#047D6B",
+            selection_foreground="#FFF7E8",
+            accent="#047D6B",
+            accent_alt="#A66A1E",
+            accent_soft="#1F7F77",
+            urgent="#C22A10",
+            colors=[
+                "#2B2620", "#C22A10", "#62684F", "#A66A1E",
+                "#047D6B", "#7D3A5A", "#1F7F77", "#6B6156",
+                "#7A6F62", "#E03A1A", "#7D8465", "#B87A2A",
+                "#159985", "#9A4A6E", "#2F9A90", "#2B2620",
+            ],
+        ),
+    },
+}
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, data in PALETTES.items():
+        out = OUT / f"{name}.json"
+        out.write_text(json.dumps({"name": name, **data}, indent=2) + "\n")
+    print(f"Wrote {len(PALETTES)} authoritative palettes to {OUT}")
+
+
+if __name__ == "__main__":
+    main()

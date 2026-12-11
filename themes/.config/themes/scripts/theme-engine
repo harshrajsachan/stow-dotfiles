@@ -1,0 +1,928 @@
+#!/usr/bin/env python3
+"""Render theme-lab palettes into a single runtime directory.
+
+Authoritative state: ~/.config/themes/state.json
+Palette source:      ~/.config/themes/palettes/<theme>.json
+Generated output:    ~/.config/themes/runtime/
+Original themes:     ~/.config/themes/<theme>/  (never modified)
+
+The active theme symlink (~/.config/themes/current) continues to point at the
+real theme directory so wallpapers, bash prompts and other theme assets keep
+working. Only colour consumers are pointed at runtime/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import colorsys
+import json
+import re
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+HOME = Path.home()
+THEMES = HOME / ".config" / "themes"
+PALETTES = THEMES / "palettes"
+STATE_FILE = THEMES / "state.json"
+DEFAULT_FILE = THEMES / "default-state.json"
+RUNTIME = THEMES / "runtime"
+ANSI_KEYS = [f"color{i}" for i in range(16)]
+HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+TRANSPARENCY_OPACITY = 0.82
+TRANSPARENCY_ALPHA = "CC"
+
+
+# ---------------------------------------------------------------------------
+# Colour helpers
+# ---------------------------------------------------------------------------
+
+def rgb(hex_color: str) -> tuple[int, int, int]:
+    value = hex_color.lstrip("#")
+    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def hexc(r: float, g: float, b: float) -> str:
+    return "#{:02X}{:02X}{:02X}".format(
+        max(0, min(255, round(r))),
+        max(0, min(255, round(g))),
+        max(0, min(255, round(b))),
+    )
+
+
+def mix(a: str, b: str, amount: float) -> str:
+    ar, ag, ab = rgb(a)
+    br, bg, bb = rgb(b)
+    return hexc(
+        ar + (br - ar) * amount,
+        ag + (bg - ag) * amount,
+        ab + (bb - ab) * amount,
+    )
+
+
+def luminance(hex_color: str) -> float:
+    channels = []
+    for value in rgb(hex_color):
+        channel = value / 255.0
+        channels.append(channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def contrast(a: str, b: str) -> float:
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def readable_on(background: str, palette: dict) -> str:
+    candidates = [
+        palette["foreground"],
+        palette["background"],
+        palette["colors"]["color0"],
+        palette["colors"]["color15"],
+        "#000000",
+        "#FFFFFF",
+    ]
+    return max(candidates, key=lambda value: contrast(background, value))
+
+
+def with_alpha(hex_color: str, alpha: str) -> str:
+    return f"#{alpha}{hex_color.lstrip('#')}"
+
+
+def rgba(hex_color: str, alpha: float) -> str:
+    r, g, b = rgb(hex_color)
+    return f"rgba({r}, {g}, {b}, {alpha:.2f})"
+
+
+def effective_bg(palette: dict, transparency: bool) -> str:
+    # Transparency ON overrides every application background role with black,
+    # for both dark and light variants. Transparency OFF always restores the
+    # selected palette's real background.
+    return "#000000" if transparency else palette["background"]
+
+
+def effective_fg(palette: dict, transparency: bool) -> str:
+    # Light palettes have dark foregrounds. Keep them readable when
+    # transparency forces the background to black without changing ANSI.
+    fg = palette["foreground"]
+    if not transparency or contrast("#000000", fg) >= 7.0:
+        return fg
+    for step in range(1, 11):
+        candidate = mix(fg, "#FFFFFF", step / 10)
+        if contrast("#000000", candidate) >= 7.0:
+            return candidate
+    return "#FFFFFF"
+
+
+def effective_cursor(palette: dict, transparency: bool) -> tuple[str, str]:
+    if transparency and not palette["is_dark"]:
+        return effective_fg(palette, transparency), palette["foreground"]
+    return palette["cursor"], palette["cursor_text_color"]
+
+
+# ---------------------------------------------------------------------------
+# State and palettes
+# ---------------------------------------------------------------------------
+
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    tmp.replace(path)
+
+
+def available_themes() -> dict[str, dict]:
+    themes = {}
+    for path in sorted(PALETTES.glob("*.json")):
+        data = read_json(path)
+        themes[data["name"]] = data
+    if not themes:
+        raise SystemExit(f"No palettes found in {PALETTES}")
+    return themes
+
+
+def detect_current_state() -> dict:
+    theme = "papercolor"
+    variant = "light"
+    current = THEMES / "current"
+    if current.is_symlink():
+        resolved = current.resolve()
+        theme = resolved.name or theme
+        conf = resolved / "theme.conf"
+        if conf.exists():
+            match = re.search(r'APPEARANCE="([^"]+)"', conf.read_text())
+            if match:
+                variant = match.group(1)
+    return {"theme": theme, "variant": variant, "transparency": False}
+
+
+def load_default() -> dict:
+    if DEFAULT_FILE.exists():
+        return read_json(DEFAULT_FILE)
+    return detect_current_state()
+
+
+def load_state() -> dict:
+    if not STATE_FILE.exists():
+        state = load_default()
+        write_json(STATE_FILE, state)
+        return state
+    state = read_json(STATE_FILE)
+    merged = load_default()
+    merged.update({key: state[key] for key in ("theme", "variant", "transparency") if key in state})
+    return merged
+
+
+def validate_state(state: dict) -> None:
+    themes = available_themes()
+    if state["theme"] not in themes:
+        raise SystemExit(f"unknown theme: {state['theme']}")
+    if state["variant"] not in ("dark", "light"):
+        raise SystemExit(f"unknown variant: {state['variant']}")
+    if not isinstance(state["transparency"], bool):
+        raise SystemExit("transparency must be true or false")
+
+
+def save_state(state: dict) -> None:
+    validate_state(state)
+    write_json(STATE_FILE, state)
+
+
+def resolve(state: dict) -> tuple[dict, dict, Path]:
+    themes = available_themes()
+    theme = state["theme"]
+    if theme not in themes:
+        raise SystemExit(f"unknown theme: {theme}")
+    palette = themes[theme][state["variant"]]
+    return palette, themes[theme], THEMES / theme
+
+
+# ---------------------------------------------------------------------------
+# Generators
+# ---------------------------------------------------------------------------
+
+def kitty_text(palette: dict, transparency: bool) -> str:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    cursor, cursor_text = effective_cursor(palette, transparency)
+    colors = palette["colors"]
+    lines = [
+        "# Generated by theme-engine -- do not edit by hand.",
+        "",
+        f"background {bg}",
+        f"foreground {fg}",
+        f"cursor {cursor}",
+        f"cursor_text_color {cursor_text}",
+        f"selection_background {palette['selection_background']}",
+        f"selection_foreground {palette['selection_foreground']}",
+        f"background_opacity {TRANSPARENCY_OPACITY if transparency else 1.0}",
+        "",
+    ]
+    lines += [f"{key} {colors[key]}" for key in ANSI_KEYS]
+    return "\n".join(lines) + "\n"
+
+
+def alacritty_text(palette: dict, transparency: bool) -> str:
+    colors = palette["colors"]
+    cursor, cursor_text = effective_cursor(palette, transparency)
+    names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+    lines = [
+        "# Generated by theme-engine -- do not edit by hand.",
+        "[window]",
+        f"opacity = {TRANSPARENCY_OPACITY if transparency else 1.0}",
+        "",
+        "[colors.primary]",
+        f'background = "{effective_bg(palette, transparency)}"',
+        f'foreground = "{effective_fg(palette, transparency)}"',
+        "",
+        "[colors.cursor]",
+        f'cursor = "{cursor}"',
+        f'text = "{cursor_text}"',
+        "",
+        "[colors.selection]",
+        f'background = "{palette["selection_background"]}"',
+        f'text = "{palette["selection_foreground"]}"',
+        "",
+        "[colors.normal]",
+    ]
+    lines += [f'{name} = "{colors[f"color{i}"]}"' for i, name in enumerate(names)]
+    lines += ["", "[colors.bright]"]
+    lines += [f'{name} = "{colors[f"color{i}"]}"' for i, name in enumerate(names, start=8)]
+    return "\n".join(lines) + "\n"
+
+
+def polybar_text(palette: dict, transparency: bool) -> str:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    bar_bg = with_alpha(bg, TRANSPARENCY_ALPHA if transparency else "FF")
+    values = {
+        "base": bg,
+        "mantle": mix(bg, fg, 0.04),
+        "crust": mix(bg, fg, 0.08),
+        "text": fg,
+        "subtext1": mix(fg, bg, 0.15),
+        "overlay0": colors["color8"],
+        "surface0": mix(bg, fg, 0.10),
+        "surface1": mix(bg, fg, 0.18),
+        "surface2": mix(bg, fg, 0.26),
+        "accent": palette.get("accent", colors["color11"]),
+        "accent-alt": palette.get("accent_alt", colors["color3"]),
+        "accent-soft": palette.get("accent_soft", colors["color7"]),
+        "blood": palette.get("urgent", colors["color1"]),
+        "white": colors["color15"],
+        "gray": colors["color8"],
+        "bar-background": bar_bg,
+        "transparent": "#00000000",
+    }
+    lines = ["; Generated by theme-engine -- do not edit by hand.", "[colors]"]
+    lines += [f"{key} = {value}" for key, value in values.items()]
+    return "\n".join(lines) + "\n"
+
+
+def dunst_text(palette: dict, transparency: bool) -> str:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    urgent = palette.get("urgent", colors["color1"])
+    accent = palette.get("accent", colors["color3"])
+    low_fg = mix(fg, bg, 0.35)
+    return "\n".join([
+        "# Generated by theme-engine -- do not edit by hand.",
+        "",
+        "[global]",
+        f"transparency = {20 if transparency else 0}",
+        "",
+        "[urgency_low]",
+        "timeout = 4",
+        f'background = "{bg}"',
+        f'foreground = "{low_fg}"',
+        f'frame_color = "{mix(bg, fg, 0.18)}"',
+        "",
+        "[urgency_normal]",
+        "timeout = 6",
+        f'background = "{bg}"',
+        f'foreground = "{fg}"',
+        f'frame_color = "{accent}"',
+        "",
+        "[urgency_critical]",
+        "timeout = 0",
+        f'background = "{bg}"',
+        f'foreground = "{fg}"',
+        f'frame_color = "{urgent}"',
+        "",
+    ])
+
+
+def i3_text(palette: dict, transparency: bool) -> str:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    surface1 = mix(bg, fg, 0.14)
+    surface2 = mix(bg, fg, 0.22)
+    accent = palette.get("accent", colors["color11"])
+    accent2 = palette.get("accent_alt", colors["color9"])
+    urgent = palette.get("urgent", colors["color1"])
+    gray = colors["color8"]
+    gray_dark = mix(bg, "#000000", 0.35) if palette["is_dark"] else mix(bg, fg, 0.08)
+    return "\n".join([
+        "# Borders",
+        "default_border pixel 0",
+        "default_floating_border pixel 0",
+        "",
+        "# Gaps",
+        "gaps inner 4",
+        "gaps outer 1",
+        "smart_gaps off",
+        "",
+        "# Theme Colors",
+        f"client.focused          {accent} {accent} {bg} {accent} {accent}",
+        f"client.unfocused        {surface1} {bg} {gray} {bg} {surface1}",
+        f"client.focused_inactive {surface2} {bg} {fg} {bg} {surface2}",
+        f"client.urgent           {urgent} {urgent} {bg} {urgent} {urgent}",
+        "",
+        "# Theme Variables",
+        f"set $bg         {bg}",
+        f"set $bg-alt     {mix(bg, fg, 0.10)}",
+        f"set $accent     {accent}",
+        f"set $accent2    {accent2}",
+        f"set $white      {fg}",
+        f"set $gray       {gray}",
+        f"set $gray-dark  {gray_dark}",
+        f"set $ink        {fg}",
+        f"set $gray-light {colors['color7']}",
+        f"set $red        {urgent}",
+        "",
+    ])
+
+
+def nvim_palette(palette: dict, transparency: bool) -> dict[str, str]:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    cursor, _ = effective_cursor(palette, transparency)
+    extreme = "#FFFFFF" if palette["is_dark"] else "#000000"
+    return {
+        "bg": bg,
+        "bg1": mix(bg, fg, 0.07),
+        "bg2": mix(bg, fg, 0.13),
+        "bg3": mix(bg, fg, 0.20),
+        "bg4": mix(bg, fg, 0.28),
+        "fg": fg,
+        "fg1": mix(fg, extreme, 0.15),
+        "fg2": mix(fg, extreme, 0.35),
+        "muted": mix(fg, bg, 0.18),
+        "dim": colors["color8"],
+        "faint": mix(fg, bg, 0.42),
+        "border": mix(bg, fg, 0.20),
+        "border2": mix(bg, fg, 0.28),
+        "cursor": cursor,
+        "cursor_normal": palette.get("accent", colors["color11"]),
+        "cursor_insert": palette.get("accent_soft", colors["color10"]),
+        "cursor_visual": colors["color13"],
+        "cursor_replace": palette.get("urgent", colors["color9"]),
+        "cursor_command": palette.get("accent_alt", colors["color12"]),
+        "accent": palette.get("accent", colors["color11"]),
+        "accent1": palette.get("accent_alt", colors["color10"]),
+        "accent2": palette.get("accent_soft", colors["color12"]),
+        "keyword": colors["color9"],
+        "type": palette.get("accent", colors["color11"]),
+        "func": colors["color14"],
+        "variable": fg,
+        "parameter": mix(fg, bg, 0.18),
+        "property": mix(fg, bg, 0.12),
+        "constant": colors["color13"],
+        "string": colors["color10"],
+        "number": colors["color9"],
+        "boolean": colors["color11"],
+        "operator": colors["color12"],
+        "punctuation": colors["color8"],
+        "special": colors["color14"],
+        "error": palette.get("urgent", colors["color9"]),
+        "warning": palette.get("accent_alt", colors["color11"]),
+        "info": palette.get("accent_soft", colors["color12"]),
+        "hint": colors["color10"],
+        "git_add": colors["color10"],
+        "git_change": colors["color11"],
+        "git_delete": colors["color9"],
+    }
+
+
+def nvim_text(theme_dir: Path, palette: dict, transparency: bool) -> str:
+    source = theme_dir / "nvim.lua"
+    if not source.exists():
+        return "-- theme-engine: source nvim.lua missing\n"
+    text = source.read_text()
+    start = text.find("local palette = {")
+    if start == -1:
+        return text
+    end = text.find("\n}", start)
+    if end == -1:
+        return text
+    block = text[start:end]
+    mapping = nvim_palette(palette, transparency)
+    for key, value in mapping.items():
+        block = re.sub(
+            rf'(\b{re.escape(key)}\s*=\s*)"#[0-9A-Fa-f]{{6}}"',
+            rf'\1"{value}"',
+            block,
+        )
+    return text[:start] + block + text[end:]
+
+
+def rofi_text(palette: dict, transparency: bool) -> str:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    background = rgba(bg, 0.85) if transparency else bg
+    accent = palette.get("accent", colors["color4"])
+    accent_alt = palette.get("accent_alt", colors["color3"])
+    accent_soft = palette.get("accent_soft", colors["color6"])
+    urgent = palette.get("urgent", colors["color1"])
+    active_bg = mix(bg, fg, 0.10)
+    active_fg = readable_on(active_bg, palette)
+    alternate_bg = mix(bg, fg, 0.05)
+    selected_bg = palette["selection_background"]
+    selected_fg = palette["selection_foreground"]
+    if contrast(selected_bg, selected_fg) < 4.5:
+        selected_fg = readable_on(selected_bg, palette)
+    selected_active_bg = accent
+    selected_active_fg = readable_on(selected_active_bg, palette)
+    urgent_bg = mix(bg, urgent, 0.18)
+    urgent_fg = readable_on(urgent_bg, palette)
+    selected_urgent_fg = readable_on(urgent, palette)
+    border = palette.get("border", mix(bg, fg, 0.22))
+    scrollbar = mix(bg, fg, 0.18)
+    return "\n".join([
+        "/* Generated by theme-engine -- do not edit by hand. */",
+        "* {",
+        f"    background: {background};",
+        f"    foreground: {fg};",
+        "",
+        f"    active-background: {active_bg};",
+        f"    active-foreground: {active_fg};",
+        "",
+        f"    alternate-background: {alternate_bg};",
+        f"    alternate-foreground: {fg};",
+        "",
+        f"    selected-normal-background: {selected_bg};",
+        f"    selected-normal-foreground: {selected_fg};",
+        "",
+        f"    selected-active-background: {selected_active_bg};",
+        f"    selected-active-foreground: {selected_active_fg};",
+        "",
+        f"    urgent-background: {urgent_bg};",
+        f"    urgent-foreground: {urgent_fg};",
+        "",
+        f"    selected-urgent-background: {urgent};",
+        f"    selected-urgent-foreground: {selected_urgent_fg};",
+        "",
+        f"    border-color: {border};",
+        f"    scrollbar: {scrollbar};",
+        f"    scrollbar-handle: {accent_alt};",
+        f"    accent: {accent};",
+        f"    accent-soft: {accent_soft};",
+        "}",
+        "",
+    ])
+
+
+def cava_text(theme_dir: Path, palette: dict, transparency: bool) -> str:
+    source = theme_dir / "cava.conf"
+    if not source.exists():
+        return "[color]\n"
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    values = {
+        "background": bg,
+        "foreground": fg,
+        "gradient_color_1": colors["color1"],
+        "gradient_color_2": colors["color9"],
+        "gradient_color_3": colors["color3"],
+        "gradient_color_4": colors["color2"],
+        "gradient_color_5": colors["color6"],
+        "gradient_color_6": colors["color4"],
+        "gradient_color_7": colors["color5"],
+        "gradient_color_8": colors["color8"],
+    }
+    out: list[str] = []
+    in_color = False
+    seen: set[str] = set()
+    for line in source.read_text().splitlines():
+        stripped = line.strip()
+        if stripped == "[color]":
+            in_color = True
+            out.append(line)
+            continue
+        if in_color and stripped.startswith("[") and stripped.endswith("]"):
+            in_color = False
+        if in_color:
+            match = re.match(r"(\s*)([A-Za-z0-9_]+)(\s*=\s*).*", line)
+            if match and match.group(2) in values:
+                key = match.group(2)
+                out.append(f"{match.group(1)}{key}{match.group(3)}'{values[key]}'")
+                seen.add(key)
+                continue
+        out.append(line)
+    missing = [key for key in values if key not in seen]
+    if missing:
+        if "[color]" not in source.read_text():
+            out += ["", "[color]"]
+        out += [f"{key} = '{values[key]}'" for key in missing]
+    return "\n".join(out) + "\n"
+
+
+def i3lock_text(palette: dict, transparency: bool) -> str:
+    bg = effective_bg(palette, transparency)
+    fg = effective_fg(palette, transparency)
+    colors = palette["colors"]
+    accent = palette.get("accent", colors["color3"])
+    accent_alt = palette.get("accent_alt", colors["color9"])
+    urgent = palette.get("urgent", colors["color1"])
+    inside = bg.lstrip("#") + ("CC" if transparency else "EE")
+    return "\n".join([
+        "# Generated by theme-engine -- do not edit by hand.",
+        f"inside_color={inside.upper()}",
+        f"ring_color={accent.lstrip('#').upper()}FF",
+        "line_color=00000000",
+        "separator_color=00000000",
+        f"insidever_color={mix(bg, colors['color2'], 0.15).lstrip('#').upper()}EE",
+        f"insidewrong_color={mix(bg, urgent, 0.15).lstrip('#').upper()}EE",
+        f"ringver_color={colors['color2'].lstrip('#').upper()}FF",
+        f"ringwrong_color={urgent.lstrip('#').upper()}FF",
+        f"keyhl_color={accent.lstrip('#').upper()}FF",
+        f"bshl_color={accent_alt.lstrip('#').upper()}FF",
+        f"time_color={fg.lstrip('#').upper()}FF",
+        f"date_color={mix(fg, bg, 0.15).lstrip('#').upper()}FF",
+        f"layout_color={colors['color8'].lstrip('#').upper()}FF",
+        f"verif_color={colors['color2'].lstrip('#').upper()}FF",
+        f"wrong_color={urgent.lstrip('#').upper()}FF",
+        "",
+    ])
+
+
+# ---------------------------------------------------------------------------
+# Render
+# ---------------------------------------------------------------------------
+
+APP_FILES = (
+    "kitty.conf",
+    "alacritty.toml",
+    "polybar.ini",
+    "dunst.conf",
+    "i3.conf",
+    "nvim.lua",
+    "rofi.rasi",
+    "cava.conf",
+    "i3lock.conf",
+)
+
+
+def render_to(state: dict, destination: Path) -> dict:
+    validate_state(state)
+    palette, theme, theme_dir = resolve(state)
+    transparency = bool(state["transparency"])
+
+    destination.mkdir(parents=True, exist_ok=True)
+
+    generated = {
+        "kitty.conf": lambda: kitty_text(palette, transparency),
+        "alacritty.toml": lambda: alacritty_text(palette, transparency),
+        "polybar.ini": lambda: polybar_text(palette, transparency),
+        "dunst.conf": lambda: dunst_text(palette, transparency),
+        "i3.conf": lambda: i3_text(palette, transparency),
+        "nvim.lua": lambda: nvim_text(theme_dir, palette, transparency),
+        "rofi.rasi": lambda: rofi_text(palette, transparency),
+        "cava.conf": lambda: cava_text(theme_dir, palette, transparency),
+        "i3lock.conf": lambda: i3lock_text(palette, transparency),
+    }
+
+    for filename, generator in generated.items():
+        (destination / filename).write_text(generator())
+
+    (destination / "theme.conf").write_text(f'APPEARANCE="{state["variant"]}"\n')
+    write_json(destination / "state.json", state)
+
+    return {
+        "state": state,
+        "theme": theme["name"],
+        "source_variant": theme["source_variant"],
+        "background": effective_bg(palette, transparency),
+        "files": list(APP_FILES),
+    }
+
+
+def render(state: dict | None = None) -> dict:
+    return render_to(state or load_state(), RUNTIME)
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def parse_on_off(value: str) -> bool:
+    lowered = value.lower()
+    if lowered in ("on", "true", "1", "yes"):
+        return True
+    if lowered in ("off", "false", "0", "no"):
+        return False
+    if lowered == "toggle":
+        return not bool(load_state()["transparency"])
+    raise SystemExit("expected on, off or toggle")
+
+
+def cmd_status(_: argparse.Namespace) -> None:
+    state = load_state()
+    palette, theme, _ = resolve(state)
+    print(f"Theme        : {state['theme']}")
+    print(f"Variant      : {state['variant']}")
+    print(f"Transparency : {'ON' if state['transparency'] else 'OFF'}")
+    print(f"Background   : {effective_bg(palette, state['transparency'])}")
+    print(f"Source       : {THEMES / state['theme'] / 'kitty.conf'}")
+    print(f"Runtime      : {RUNTIME}")
+
+
+def cmd_list(args: argparse.Namespace) -> None:
+    state = load_state()
+    themes = available_themes()
+    if args.json:
+        print(json.dumps({"active": state, "themes": sorted(themes)}, indent=2))
+        return
+    for name in sorted(themes):
+        marker = "*" if name == state["theme"] else " "
+        print(f"{marker} {name}")
+    print(f"\nactive: {state['theme']} / {state['variant']} / {'on' if state['transparency'] else 'off'}")
+
+
+def cmd_set(args: argparse.Namespace) -> None:
+    state = load_state()
+    if args.theme:
+        state["theme"] = args.theme
+    if args.variant:
+        state["variant"] = args.variant
+    if args.transparency is not None:
+        state["transparency"] = parse_on_off(args.transparency)
+    save_state(state)
+    info = render(state)
+    print(json.dumps(info))
+
+
+def cmd_toggle(args: argparse.Namespace) -> None:
+    state = load_state()
+    if args.what == "transparency":
+        state["transparency"] = not state["transparency"]
+    elif args.what == "variant":
+        state["variant"] = "light" if state["variant"] == "dark" else "dark"
+    save_state(state)
+    render(state)
+    print(f"{state['theme']} / {state['variant']} / transparency {'on' if state['transparency'] else 'off'}")
+
+
+def cmd_reset(_: argparse.Namespace) -> None:
+    state = load_default()
+    state["transparency"] = False
+    save_state(state)
+    render(state)
+    print(f"reset: {state['theme']} / {state['variant']} / off")
+
+
+def cmd_render(_: argparse.Namespace) -> None:
+    render()
+    print(f"rendered {RUNTIME}")
+
+
+def cmd_preview(args: argparse.Namespace) -> None:
+    state = load_state()
+    if args.theme:
+        state["theme"] = args.theme
+    if args.variant:
+        state["variant"] = args.variant
+    if args.transparency is not None:
+        state["transparency"] = parse_on_off(args.transparency)
+    palette, theme, _ = resolve(state)
+    bg = effective_bg(palette, state["transparency"])
+    fg = effective_fg(palette, state["transparency"])
+    print(f"{state['theme']} / {state['variant']} / transparency {'ON' if state['transparency'] else 'OFF'}")
+    print(f"source: {THEMES / state['theme'] / 'kitty.conf'} (original variant: {theme['source_variant']})")
+    print(f"background {bg}  foreground {fg}  contrast {contrast(bg, fg):.2f}:1")
+    for key in ANSI_KEYS:
+        print(f"  {key:<8} {palette['colors'][key]}")
+
+
+def cmd_test(_: argparse.Namespace) -> None:
+    failures: list[str] = []
+
+    def check(condition: bool, message: str) -> None:
+        if not condition:
+            failures.append(message)
+
+    expected_backgrounds = {
+        "berserk": ("#000000", "#F0EFEC"),
+        "catppuccin": ("#1E1E2E", "#EFF1F5"),
+        "everforest": ("#2D353B", "#FDF6E3"),
+        "gruvbox": ("#282828", "#FBF1C7"),
+        "nord": ("#2E3440", "#E5E9F0"),
+        "papercolor": ("#171717", "#FFFFFF"),
+        "sakura": ("#0D1A2E", "#F7E9EE"),
+        "twilight": ("#080D0D", "#F4EAD9"),
+    }
+    roles = (
+        "background", "foreground", "cursor", "cursor_text_color",
+        "selection_background", "selection_foreground", "accent",
+        "accent_alt", "accent_soft", "urgent",
+    )
+    themes = available_themes()
+    check(len(themes) == 8, f"expected 8 themes, found {len(themes)}")
+    for name in sorted(themes):
+        check(name in expected_backgrounds, f"{name}: missing canonical background expectation")
+        for variant, index in (("dark", 0), ("light", 1)):
+            palette = themes[name][variant]
+            for role in roles:
+                check(role in palette, f"{name}/{variant}: missing palette role {role}")
+            check(palette["is_dark"] == (variant == "dark"), f"{name}/{variant}: is_dark")
+            if name in expected_backgrounds:
+                check(palette["background"] == expected_backgrounds[name][index],
+                      f"{name}/{variant}: non-canonical background {palette['background']}")
+            check(contrast(palette["background"], palette["foreground"]) >= 4.5,
+                  f"{name}/{variant}: foreground contrast too low")
+            check(contrast(palette["selection_background"], palette["selection_foreground"]) >= 4.5,
+                  f"{name}/{variant}: selection contrast too low")
+            for key in ANSI_KEYS:
+                check(re.fullmatch(r"#[0-9A-F]{6}", palette["colors"][key]) is not None,
+                      f"{name}/{variant}: invalid {key}")
+
+    combos = 0
+    with tempfile.TemporaryDirectory(prefix="theme-engine-test-") as tmp:
+        root = Path(tmp)
+        for name in sorted(themes):
+            for variant in ("dark", "light"):
+                for transparency in (False, True):
+                    combos += 1
+                    state = {"theme": name, "variant": variant, "transparency": transparency}
+                    dest = root / f"{name}-{variant}-{'on' if transparency else 'off'}"
+                    try:
+                        info = render_to(state, dest)
+                    except Exception as exc:  # noqa: BLE001 - report every combo
+                        check(False, f"{name}/{variant}/{transparency}: render failed: {exc}")
+                        continue
+                    palette = themes[name][variant]
+                    bg = "#000000" if transparency else palette["background"]
+                    fg = effective_fg(palette, transparency)
+                    cursor, cursor_text = effective_cursor(palette, transparency)
+                    label = f"{name}/{variant}/{'on' if transparency else 'off'}"
+                    check(info["background"] == bg, f"{label}: background")
+                    check(contrast(bg, fg) >= 4.5, f"{label}: effective foreground contrast too low")
+                    for filename in APP_FILES:
+                        path = dest / filename
+                        check(path.exists() and path.stat().st_size > 0, f"{label}: {filename} missing")
+
+                    alacritty = (dest / "alacritty.toml").read_text()
+                    try:
+                        tomllib.loads(alacritty)
+                    except Exception as exc:  # noqa: BLE001
+                        check(False, f"{label}: invalid alacritty TOML: {exc}")
+                    check(f'background = "{bg}"' in alacritty, f"{label}: alacritty background")
+                    check(f'foreground = "{fg}"' in alacritty, f"{label}: alacritty foreground")
+                    check(f'cursor = "{cursor}"' in alacritty, f"{label}: alacritty cursor")
+                    check(f'text = "{cursor_text}"' in alacritty, f"{label}: alacritty cursor text")
+
+                    kitty = (dest / "kitty.conf").read_text()
+                    check(f"background {bg}\n" in kitty, f"{label}: kitty background")
+                    check(f"foreground {fg}\n" in kitty, f"{label}: kitty foreground")
+                    check(f"cursor {cursor}\n" in kitty, f"{label}: kitty cursor")
+                    check(f"cursor_text_color {cursor_text}\n" in kitty, f"{label}: kitty cursor text")
+                    check(f"background_opacity {TRANSPARENCY_OPACITY if transparency else 1.0}" in kitty,
+                          f"{label}: kitty opacity")
+                    for key in ANSI_KEYS:
+                        check(f"{key} {palette['colors'][key]}\n" in kitty, f"{label}: kitty {key}")
+
+                    polybar = (dest / "polybar.ini").read_text()
+                    bar_bg = with_alpha(bg, TRANSPARENCY_ALPHA if transparency else "FF")
+                    for key, value in (
+                        ("base", bg),
+                        ("text", fg),
+                        ("accent", palette["accent"]),
+                        ("blood", palette["urgent"]),
+                        ("bar-background", bar_bg),
+                        ("transparent", "#00000000"),
+                    ):
+                        check(re.search(rf"^{key}\s*=\s*{re.escape(value)}$", polybar, re.M) is not None,
+                              f"{label}: polybar {key} != {value}")
+
+                    i3 = (dest / "i3.conf").read_text()
+                    check(f"set $bg         {bg}" in i3, f"{label}: i3 background")
+                    check(f"set $white      {fg}" in i3, f"{label}: i3 foreground")
+                    check(f"set $accent     {palette['accent']}" in i3, f"{label}: i3 accent")
+                    check(f"set $red        {palette['urgent']}" in i3, f"{label}: i3 urgent")
+
+                    dunst = (dest / "dunst.conf").read_text()
+                    check(f"transparency = {20 if transparency else 0}" in dunst, f"{label}: dunst transparency")
+                    check(f'background = "{bg}"' in dunst, f"{label}: dunst background")
+                    check(f'foreground = "{fg}"' in dunst, f"{label}: dunst foreground")
+                    check(f'frame_color = "{palette["accent"]}"' in dunst, f"{label}: dunst accent")
+                    check(f'frame_color = "{palette["urgent"]}"' in dunst, f"{label}: dunst urgent")
+
+                    rofi = (dest / "rofi.rasi").read_text()
+                    rofi_bg = rgba(bg, 0.85) if transparency else bg
+                    check(f"background: {rofi_bg};" in rofi, f"{label}: rofi background")
+                    check(f"foreground: {fg};" in rofi, f"{label}: rofi foreground")
+                    check(f"selected-normal-background: {palette['selection_background']};" in rofi,
+                          f"{label}: rofi selection background")
+                    check(f"selected-active-background: {palette['accent']};" in rofi,
+                          f"{label}: rofi selected accent")
+                    check(f"selected-urgent-background: {palette['urgent']};" in rofi,
+                          f"{label}: rofi selected urgent")
+                    check(f"scrollbar-handle: {palette['accent_alt']};" in rofi,
+                          f"{label}: rofi scrollbar")
+
+                    nvim = (dest / "nvim.lua").read_text()
+                    check(re.search(rf'^\s*bg\s*=\s*"{re.escape(bg)}"', nvim, re.M) is not None,
+                          f"{label}: nvim background")
+                    check(re.search(rf'^\s*fg\s*=\s*"{re.escape(fg)}"', nvim, re.M) is not None,
+                          f"{label}: nvim foreground")
+                    check(re.search(rf'^\s*accent\s*=\s*"{re.escape(palette["accent"])}"', nvim, re.M) is not None,
+                          f"{label}: nvim accent")
+
+                    cava = (dest / "cava.conf").read_text()
+                    check(f"background = '{bg}'" in cava, f"{label}: cava background")
+                    check(f"foreground = '{fg}'" in cava, f"{label}: cava foreground")
+
+                    lock = (dest / "i3lock.conf").read_text()
+                    inside = bg.lstrip("#") + ("CC" if transparency else "EE")
+                    check(f"inside_color={inside.upper()}" in lock, f"{label}: i3lock background")
+                    check(f"ring_color={palette['accent'].lstrip('#').upper()}FF" in lock,
+                          f"{label}: i3lock accent")
+
+                    if transparency:
+                        check(bg == "#000000", f"{label}: transparency must force black")
+                        if palette["background"] != "#000000":
+                            for app, text in (("kitty", kitty), ("polybar", polybar), ("i3", i3)):
+                                check(f"background {palette['background']}" not in text and
+                                      f"base = {palette['background']}" not in text and
+                                      f"set $bg         {palette['background']}" not in text,
+                                      f"{label}: {app} leaked non-black background")
+                    elif palette["background"] != "#000000":
+                        check(bg != "#000000", f"{label}: transparency OFF leaked black")
+
+    print(f"Tested {combos} theme/variant/transparency combinations.")
+    if failures:
+        print(f"FAILED ({len(failures)}):")
+        for failure in failures:
+            print(f"  - {failure}")
+        raise SystemExit(1)
+    print(f"PASS: all {combos} combinations rendered and validated.")
+    print(f"PASS: {len(themes)} themes, 2 variants, independent transparency.")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="theme-engine")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("render")
+    p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("status")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("list")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("set")
+    p.add_argument("--theme")
+    p.add_argument("--variant", choices=["dark", "light"])
+    p.add_argument("--transparency", choices=["on", "off", "toggle", "true", "false", "1", "0", "yes", "no"])
+    p.set_defaults(func=cmd_set)
+
+    p = sub.add_parser("toggle")
+    p.add_argument("what", choices=["transparency", "variant"])
+    p.set_defaults(func=cmd_toggle)
+
+    p = sub.add_parser("reset")
+    p.set_defaults(func=cmd_reset)
+
+    p = sub.add_parser("preview")
+    p.add_argument("--theme")
+    p.add_argument("--variant", choices=["dark", "light"])
+    p.add_argument("--transparency", choices=["on", "off", "toggle", "true", "false", "1", "0", "yes", "no"])
+    p.set_defaults(func=cmd_preview)
+
+    p = sub.add_parser("test")
+    p.set_defaults(func=cmd_test)
+
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
