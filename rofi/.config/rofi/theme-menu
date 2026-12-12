@@ -46,15 +46,15 @@ current_transparency() { read_state | sed -n '3p'; }
 pretty_theme() {
     local theme="$1"
     case "$theme" in
-        catppuccin) printf 'Catppuccin' ;;
-        gruvbox)    printf 'Gruvbox' ;;
-        everforest) printf 'Everforest' ;;
-        papercolor) printf 'PaperColor' ;;
-        twilight)   printf 'Twilight' ;;
-        nord)       printf 'Nord' ;;
-        sakura)     printf 'Sakura' ;;
-        berserk)    printf 'Berserk' ;;
-        *)          printf '%s' "$theme" ;;
+    catppuccin) printf 'Catppuccin' ;;
+    gruvbox) printf 'Gruvbox' ;;
+    everforest) printf 'Everforest' ;;
+    papercolor) printf 'PaperColor' ;;
+    twilight) printf 'Twilight' ;;
+    nord) printf 'Nord' ;;
+    sakura) printf 'Sakura' ;;
+    berserk) printf 'Berserk' ;;
+    *) printf '%s' "$theme" ;;
     esac
 }
 
@@ -73,14 +73,14 @@ choose_theme() {
     local palette name
 
     while IFS= read -r palette; do
-        name="$(basename "$palette" .json)"
+        name="$(basename "$(dirname "$palette")")"
         if [[ "$name" == "$active" ]]; then
             menu+="● $(pretty_theme "$name")"
         else
             menu+="  $(pretty_theme "$name")"
         fi
         menu+=$'\n'
-    done < <(find "$PALETTES" -maxdepth 1 -type f -name '*.json' | sort)
+    done < <(find "$PALETTES" -mindepth 2 -maxdepth 2 -type f -name 'palette.json' | sort)
 
     selection="$(printf '%s' "$menu" | rofi_menu -p "Theme")" || return 0
     [[ -n "$selection" ]] || return 0
@@ -89,8 +89,8 @@ choose_theme() {
     selection="${selection# }"
 
     local theme
-    for palette in "$PALETTES"/*.json; do
-        name="$(basename "$palette" .json)"
+    for palette in "$PALETTES"/*/palette.json; do
+        name="$(basename "$(dirname "$palette")")"
         if [[ "$(pretty_theme "$name")" == "$selection" ]]; then
             theme="$name"
             break
@@ -114,8 +114,8 @@ choose_variant() {
     selection="${selection# }"
     selection="${selection# }"
     case "$selection" in
-        Dark)  "$SWITCH" --variant dark >/dev/null ;;
-        Light) "$SWITCH" --variant light >/dev/null ;;
+    Dark) "$SWITCH" --variant dark >/dev/null ;;
+    Light) "$SWITCH" --variant light >/dev/null ;;
     esac
 }
 
@@ -135,8 +135,8 @@ toggle_transparency() {
     selection="${selection# }"
     selection="${selection# }"
     case "$selection" in
-        On)  "$SWITCH" --transparency on >/dev/null ;;
-        Off) "$SWITCH" --transparency off >/dev/null ;;
+    On) "$SWITCH" --transparency on >/dev/null ;;
+    Off) "$SWITCH" --transparency off >/dev/null ;;
     esac
 }
 
@@ -150,14 +150,14 @@ while true; do
             "$(pretty_theme "$theme")" \
             "$(variant_label "$variant")" \
             "$(transparency_label "$transparency")" |
-        rofi_menu -p "Appearance"
+            rofi_menu -p "Appearance"
     )" || exit 0
 
     case "$choice" in
-        Theme*)        choose_theme ;;
-        Variant*)      choose_variant ;;
-        Transparency*) toggle_transparency ;;
-        Reset*)        "$SWITCH" --reset >/dev/null ;;
-        Done|"")       exit 0 ;;
+    Theme*) choose_theme ;;
+    Variant*) choose_variant ;;
+    Transparency*) toggle_transparency ;;
+    Reset*) "$SWITCH" --reset >/dev/null ;;
+    Done | "") exit 0 ;;
     esac
 done

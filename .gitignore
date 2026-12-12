@@ -2,8 +2,12 @@
 *.cache
 .cache/
 node_modules/
-__pychache__/
+__pycache__/
 *.pyc
 .DS_Store
 themes/.config/themes/runtime/
 themes/.config/themes/state.json
+themes/.config/themes/.state.lock
+themes/.config/themes/.state.last-good.json
+themes/.config/themes/state.invalid-*.json
+themes/.config/themes/.theme-staging-*/

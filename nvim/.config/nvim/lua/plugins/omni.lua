@@ -4,7 +4,7 @@ return {
   priority = 1000, -- load before other start plugins
 
   config = function()
-    vim.g.omnitheme_transparent = true
+    -- vim.g.omnitheme_transparent = true
     -- Choose your flavour.
     -- vim.cmd 'colorscheme omni-jade'
   end,

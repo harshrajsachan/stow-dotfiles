@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.theme/schema/palette.schema.json",
+  "title": "Theme palette",
+  "description": "One theme file containing a dark and a light palette variant.",
+  "type": "object",
+  "required": ["name", "source_variant", "source_file", "dark", "light"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "source_variant": {
+      "type": "string",
+      "enum": ["dark", "light"]
+    },
+    "source_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dark": { "$ref": "#/$defs/variant" },
+    "light": { "$ref": "#/$defs/variant" }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "variant": {
+      "type": "object",
+      "required": [
+        "is_dark",
+        "background",
+        "foreground",
+        "foreground_secondary",
+        "foreground_muted",
+        "border",
+        "surface",
+        "surface_elevated",
+        "accent",
+        "accent_alt",
+        "accent_soft",
+        "selection_background",
+        "selection_foreground",
+        "cursor",
+        "cursor_text_color",
+        "error",
+        "warning",
+        "success",
+        "info",
+        "urgent",
+        "colors"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "is_dark": { "type": "boolean" },
+        "background": { "$ref": "#/$defs/hex" },
+        "foreground": { "$ref": "#/$defs/hex" },
+        "foreground_secondary": { "$ref": "#/$defs/hex" },
+        "foreground_muted": { "$ref": "#/$defs/hex" },
+        "border": { "$ref": "#/$defs/hex" },
+        "surface": { "$ref": "#/$defs/hex" },
+        "surface_elevated": { "$ref": "#/$defs/hex" },
+        "accent": { "$ref": "#/$defs/hex" },
+        "accent_alt": { "$ref": "#/$defs/hex" },
+        "accent_soft": { "$ref": "#/$defs/hex" },
+        "selection_background": { "$ref": "#/$defs/hex" },
+        "selection_foreground": { "$ref": "#/$defs/hex" },
+        "cursor": { "$ref": "#/$defs/hex" },
+        "cursor_text_color": { "$ref": "#/$defs/hex" },
+        "error": { "$ref": "#/$defs/hex" },
+        "warning": { "$ref": "#/$defs/hex" },
+        "success": { "$ref": "#/$defs/hex" },
+        "info": { "$ref": "#/$defs/hex" },
+        "urgent": { "$ref": "#/$defs/hex" },
+        "colors": {
+          "type": "object",
+          "required": [
+            "color0", "color1", "color2", "color3",
+            "color4", "color5", "color6", "color7",
+            "color8", "color9", "color10", "color11",
+            "color12", "color13", "color14", "color15"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^color([0-9]|1[0-5])$": { "$ref": "#/$defs/hex" }
+          }
+        }
+      }
+    }
+  }
+}

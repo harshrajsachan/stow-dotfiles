@@ -13,8 +13,6 @@ import json
 import os
 import re
 import subprocess
-import sys
-import time
 from pathlib import Path
 
 HOME = Path.home()
@@ -82,11 +80,19 @@ def skip_window(window: str) -> bool:
 def set_marker(window: str) -> None:
     if has_property(window, MARKER):
         return
-    run([
-        "xprop", "-id", window,
-        "-f", MARKER, "8u",
-        "-set", MARKER, "1",
-    ])
+    run(
+        [
+            "xprop",
+            "-id",
+            window,
+            "-f",
+            MARKER,
+            "8u",
+            "-set",
+            MARKER,
+            "1",
+        ]
+    )
 
 
 def clear_marker(window: str) -> None:
@@ -99,11 +105,19 @@ def apply_to_window(window: str, enabled: bool) -> None:
         return
     if enabled:
         set_marker(window)
-        run([
-            "xprop", "-id", window,
-            "-f", PROPERTY, "32c",
-            "-set", PROPERTY, str(round(0xFFFFFFFF * OPACITY / 100)),
-        ])
+        run(
+            [
+                "xprop",
+                "-id",
+                window,
+                "-f",
+                PROPERTY,
+                "32c",
+                "-set",
+                PROPERTY,
+                str(round(0xFFFFFFFF * OPACITY / 100)),
+            ]
+        )
         return
     if not has_property(window, MARKER):
         return
@@ -139,7 +153,13 @@ def daemon() -> None:
             event = json.loads(line)
         except ValueError:
             continue
-        if event.get("change") not in {"new", "title", "move", "floating", "fullscreen_mode"}:
+        if event.get("change") not in {
+            "new",
+            "title",
+            "move",
+            "floating",
+            "fullscreen_mode",
+        }:
             continue
         window_id = event.get("container", {}).get("id")
         if isinstance(window_id, int):

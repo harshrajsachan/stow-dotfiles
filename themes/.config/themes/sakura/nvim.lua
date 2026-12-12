@@ -262,7 +262,7 @@ set(0, "EndOfBuffer", {
 
 set(0, "MatchParen", {
 	fg = palette.accent,
-	bg = palette.bg4,
+	bg = "NONE",
 	bold = true,
 })
 
